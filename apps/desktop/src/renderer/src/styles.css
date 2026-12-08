@@ -1,0 +1,181 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-sidebar: #f2f2f7;
+  --bg-list: #fbfbfd;
+  --bg-canvas: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-control: #e5e5ea;
+  --text-primary: #1d1d1f;
+  --text-secondary: #6e6e73;
+  --text-tertiary: #86868b;
+  --border-hairline: rgba(0, 0, 0, 0.075);
+  --accent-blue: #0071e3;
+  --accent-blue-soft: rgba(0, 113, 227, 0.11);
+}
+
+.dark {
+  --bg-sidebar: #1c1c1e;
+  --bg-list: #232326;
+  --bg-canvas: #161618;
+  --bg-elevated: #2c2c2e;
+  --bg-control: #2c2c2e;
+  --text-primary: #f5f5f7;
+  --text-secondary: #a1a1a6;
+  --text-tertiary: #6e6e73;
+  --border-hairline: rgba(255, 255, 255, 0.085);
+  --accent-blue: #0a84ff;
+  --accent-blue-soft: rgba(10, 132, 255, 0.16);
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Custom Titlebar Drag Region */
+.app-drag-region {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Subtle Apple-style Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 136, 0.24);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 136, 0.42);
+}
+
+/* Apple Segmented Control Pill */
+.apple-segmented {
+  background-color: var(--bg-control);
+  padding: 2px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.apple-segmented-btn {
+  padding: 4px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  transition: all 0.16s cubic-bezier(0.25, 1, 0.5, 1);
+  white-space: nowrap;
+}
+
+.apple-segmented-btn.active {
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.11), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+}
+
+/* Markdown & KaTeX Typography Refinements */
+.apple-markdown {
+  user-select: text;
+  line-height: 1.72;
+  font-size: 14.5px;
+  color: var(--text-primary);
+}
+
+.apple-markdown h1,
+.apple-markdown h2,
+.apple-markdown h3 {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.apple-markdown h2 {
+  font-size: 16.5px;
+  margin-top: 1.35em;
+  margin-bottom: 0.55em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.apple-markdown h3 {
+  font-size: 15px;
+  margin-top: 1.1em;
+  margin-bottom: 0.4em;
+}
+
+.apple-markdown p {
+  margin-bottom: 0.85em;
+}
+
+.apple-markdown ul,
+.apple-markdown ol {
+  padding-left: 1.35em;
+  margin-bottom: 0.9em;
+}
+
+.apple-markdown ul {
+  list-style-type: disc;
+}
+
+.apple-markdown ol {
+  list-style-type: decimal;
+}
+
+.apple-markdown li {
+  margin-bottom: 0.3em;
+}
+
+.apple-markdown code:not(pre code) {
+  font-family: "JetBrains Mono", "SF Mono", Consolas, monospace;
+  font-size: 0.87em;
+  padding: 0.15em 0.42em;
+  border-radius: 5px;
+  background-color: rgba(128, 128, 136, 0.13);
+}
+
+.apple-markdown pre {
+  font-family: "JetBrains Mono", "SF Mono", Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background-color: rgba(128, 128, 136, 0.08);
+  border: 1px solid var(--border-hairline);
+  overflow-x: auto;
+  margin-bottom: 1em;
+}
+
+.apple-markdown blockquote {
+  border-left: 3px solid var(--accent-blue);
+  padding-left: 12px;
+  color: var(--text-secondary);
+  margin: 0.85em 0;
+}
+
+.cm-editor {
+  height: 100%;
+  font-family: "JetBrains Mono", "SF Mono", Consolas, monospace !important;
+  font-size: 13px !important;
+}
+
+.cm-editor.cm-focused {
+  outline: none !important;
+}

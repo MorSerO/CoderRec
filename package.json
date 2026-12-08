@@ -1,0 +1,20 @@
+{
+  "name": "coderrec-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CoderRec - Apple-style XCPC & Lanqiao Cup algorithm training workspace with native knowledge graph, local judge, MCP server, and Agent Skills",
+  "scripts": {
+    "build": "pnpm --filter @coderrec/core build && pnpm --filter @coderrec/mcp build && pnpm --filter @coderrec/desktop build",
+    "build:core": "pnpm --filter @coderrec/core build",
+    "build:mcp": "pnpm --filter @coderrec/mcp build",
+    "dev": "pnpm --filter @coderrec/core build && pnpm --filter @coderrec/desktop dev",
+    "start": "pnpm --filter @coderrec/desktop preview",
+    "dist:win": "pnpm --filter @coderrec/core build && pnpm --filter @coderrec/desktop dist:win",
+    "setup:agents": "node scripts/setup-agents.mjs",
+    "test": "node scripts/verify-all.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "typescript": "^5.7.3"
+  }
+}

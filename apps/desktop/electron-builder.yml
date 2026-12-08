@@ -1,0 +1,38 @@
+appId: com.coderrec.desktop
+productName: CoderRec
+copyright: Copyright © 2026 CoderRec Contributors
+asar: true
+npmRebuild: false
+
+directories:
+  buildResources: build
+  output: ../../release
+
+files:
+  - out/**/*
+  - build/icon.png
+  - build/icon.ico
+  - package.json
+
+win:
+  icon: build/icon.ico
+  signExecutable: false
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  artifactName: CoderRec-Setup-${version}.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: CoderRec
+
+portable:
+  artifactName: CoderRec-Portable-${version}.${ext}

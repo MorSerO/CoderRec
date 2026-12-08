@@ -1,0 +1,23 @@
+{
+  "name": "@coderrec/mcp",
+  "version": "1.0.0",
+  "description": "Model Context Protocol (MCP) server for CoderRec algorithm training vault",
+  "main": "./dist/index.js",
+  "bin": {
+    "coderrec-mcp": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsup",
+    "start": "node ./dist/index.js"
+  },
+  "dependencies": {
+    "@coderrec/core": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.11.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "tsup": "^8.4.0",
+    "typescript": "^5.7.3"
+  }
+}
