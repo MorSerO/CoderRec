@@ -146,13 +146,13 @@ async function main() {
   });
 
   const client = new Client(
-    { name: 'coderrec-verifier', version: '1.1.2' },
+    { name: 'coderrec-verifier', version: '1.1.3' },
     { capabilities: {} }
   );
 
   try {
     await client.connect(transport);
-    console.log('[2/6] Connected to @coderrec/mcp v1.1.2 over Stdio.');
+    console.log('[2/6] Connected to @coderrec/mcp v1.1.3 over Stdio.');
 
     const { tools } = await client.listTools();
     assert.equal(tools.length, 14, `Expected 14 MCP tools, got ${tools.length}`);
@@ -265,7 +265,7 @@ async function main() {
     console.log('[5/6] Clean workbench preservation & problem deletion verified.');
 
     await verifySync(new coreMod.CoderRecVault(tmpVault));
-    console.log('[6/6] All v1.1.2 MCP & Skill rules tests PASSED!');
+    console.log('[6/6] All v1.1.3 MCP & Skill rules tests PASSED!');
   } finally {
     await client.close().catch(() => {});
     await fs.rm(tmpVault, { recursive: true, force: true }).catch(() => {});

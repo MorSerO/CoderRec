@@ -49,7 +49,7 @@ interface ProblemWorkspaceProps {
   onSelectTag: (tag: string) => void;
 }
 
-type WorkspaceTab = 'split' | 'statement' | 'editorial' | 'code' | 'connections';
+type WorkspaceTab = 'statement' | 'editorial' | 'code' | 'split' | 'connections';
 type LeftDocTab = 'statement' | 'editorial';
 type DocEditMode = 'preview' | 'edit' | 'dual';
 
@@ -71,7 +71,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
   onNavigateWikiLink,
   onSelectTag,
 }) => {
-  const [activeTab, setActiveTab] = React.useState<WorkspaceTab>('split');
+  const [activeTab, setActiveTab] = React.useState<WorkspaceTab>('statement');
   const [leftDocTab, setLeftDocTab] = React.useState<LeftDocTab>('editorial');
   const [docEditMode, setDocEditMode] = React.useState<DocEditMode>('preview');
 
@@ -832,10 +832,10 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
           <div className="apple-segmented">
             {(
               [
-                ['split', '分屏工作台'],
                 ['statement', '题面'],
                 ['editorial', '题解复盘'],
                 ['code', '代码评测'],
+                ['split', '分屏工作台'],
                 ['connections', `双链与标签 (${problem.backlinks.length + tags.length})`],
               ] as const
             ).map(([tabKey, label]) => (

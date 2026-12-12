@@ -18,7 +18,9 @@ delete process.env.CODERREC_SMOKE_TEST;
 async function verify() {
   const vault = new CoderRecVault();
   await vault.ensureInitialized();
-  const problem = await vault.upsertProblem({ id: 'test', title: 'Problem', editorial: 'Original' });
+  const problem = await vault.upsertProblem({
+    id: 'test', title: 'Problem', statement: 'First statement', editorial: 'Original',
+  });
   const tpl = await vault.upsertTemplate({ id: 'template', title: 'Template', content: 'Original' });
   const sheet = await vault.upsertContest({ id: 'contest', title: 'Contest', reflection: 'Original' });
   const folder = path.join(vault.rootDir, problem.folderPath);
@@ -46,6 +48,30 @@ async function verify() {
   const button = (text) => `[...document.querySelectorAll('button')].find(b => b.innerText.includes('${text}'))`;
   const hasText = (text) => `document.querySelector('main')?.innerText.includes('${text}')`;
   await waitFor(`${title}?.value === 'Problem'`);
+  const tabs = `[...document.querySelectorAll('main .apple-segmented-btn')]`;
+  const activeTab = `${tabs}.find(b => b.classList.contains('active'))?.innerText`;
+  const entry = (id) => `[...document.querySelectorAll('.group span')].find(s => s.innerText === '${id}')`;
+  assert.deepEqual(await run(`${tabs}.slice(0, 4).map(b => b.innerText)`),
+    ['题面', '题解复盘', '代码评测', '分屏工作台']);
+  assert.equal(await run(activeTab), '题面');
+  assert.ok(await run(hasText('First statement')));
+  await run(`${button('分屏工作台')}.click()`);
+  await waitFor(hasText('Original'));
+  await vault.upsertProblem({ id: 'other', title: 'Other', statement: 'Second statement' });
+  await waitFor(`!!${entry('other')}`);
+  assert.equal(await run(activeTab), '分屏工作台');
+  await run(`${entry('other')}.click()`);
+  await waitFor(hasText('Second statement'));
+  assert.equal(await run(activeTab), '题面');
+  await run(`${button('代码评测')}.click()`);
+  await waitFor(hasText('运行评测'));
+  await run(`${entry('test')}.click()`);
+  await waitFor(hasText('First statement'));
+  assert.equal(await run(activeTab), '题面');
+  await run(`${button('分屏工作台')}.click()`);
+  await waitFor(hasText('Original'));
+  console.log('Default statement view, tab order and problem switching passed.');
+
   await changeTitle();
   await fs.promises.writeFile(path.join(folder, 'editorial.md'), 'Updated editorial');
   await waitFor(hasText('Updated editorial'));
