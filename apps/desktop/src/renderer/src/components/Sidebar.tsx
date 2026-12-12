@@ -17,6 +17,7 @@ import {
   Printer,
   Trash2,
   Globe,
+  BookOpen,
 } from 'lucide-react';
 
 export type NavSection =
@@ -29,7 +30,8 @@ export type NavSection =
   | { kind: 'templates'; category?: string }
   | { kind: 'contest'; contestId: string }
   | { kind: 'graph' }
-  | { kind: 'dashboard' };
+  | { kind: 'dashboard' }
+  | { kind: 'guide' };
 
 interface SidebarProps {
   activeNav: NavSection;
@@ -326,12 +328,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <span>备战统计看板</span>
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectNav({ kind: 'guide' })}
+            className={navBtnClass(activeNav.kind === 'guide')}
+          >
+            <span className="flex items-center gap-2">
+              <BookOpen
+                className={`w-3.5 h-3.5 ${
+                  activeNav.kind === 'guide' ? 'text-white' : 'text-[#0071e3] dark:text-[#409cff]'
+                }`}
+              />
+              <span>操作说明与指南</span>
+            </span>
+          </button>
         </div>
 
         {/* 2. Templates & Contests */}
         <div className="space-y-1">
           <div className="px-2 flex items-center justify-between text-[11px] font-semibold tracking-wider uppercase text-[var(--text-tertiary)]">
-            <span>板子库与赛事单</span>
+            <span>模板库与题单</span>
           </div>
 
           <div className="flex items-center gap-1">
@@ -346,14 +363,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     activeNav.kind === 'templates' ? 'text-white' : 'text-indigo-500'
                   }`}
                 />
-                <span>XCPC 算法板子库</span>
+                <span>算法模板库</span>
               </span>
               <span className="text-[11px] tabular-nums opacity-75">{templateCount}</span>
             </button>
             <button
               type="button"
               onClick={onExportTemplateBook}
-              title="一键生成打印版 XCPC 板子手册 (HTML / PDF)"
+              title="一键生成可打印算法模板手册 (HTML / PDF)"
               className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -362,11 +379,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           <div className="pt-1 space-y-0.5">
             <div className="px-2 flex items-center justify-between text-[11px] text-[var(--text-tertiary)]">
-              <span>赛事补题单</span>
+              <span>训练题单</span>
               <button
                 type="button"
                 onClick={onNewContest}
-                title="新建赛事/真题补题单"
+                title="新建专题题单或模拟记录"
                 className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10"
               >
                 <Plus className="w-3 h-3" />

@@ -39,9 +39,9 @@ export const TrainingDashboard: React.FC<TrainingDashboardProps> = ({
     <main className="flex-1 h-full overflow-y-auto p-6" style={{ backgroundColor: 'var(--bg-canvas)' }}>
       <div className="max-w-5xl mx-auto space-y-6">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">XCPC & 蓝桥杯 备战统计看板</h1>
+          <h1 className="text-[22px] font-semibold tracking-tight">算法训练与知识统计看板</h1>
           <p className="text-[13px] text-[var(--text-secondary)]">
-            综合追踪题库熟练度、间隔重复复习队列、专题覆盖度与赛时高频踩坑标签
+            综合追踪题库熟练度、间隔重复复习队列、专题覆盖度与高频易错标签
           </p>
         </div>
 

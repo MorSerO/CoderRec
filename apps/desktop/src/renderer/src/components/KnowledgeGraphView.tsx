@@ -291,7 +291,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         <div>
           <h2 className="text-[16px] font-semibold tracking-tight">知识关联图谱 (Knowledge Graph)</h2>
           <p className="text-[12px] text-[var(--text-secondary)]">
-            可视化呈现题目、XCPC 算法板子、分类专题与多级标签之间的双向链接网络（点击节点即可跳转）
+            可视化呈现题目、算法模板、分类专题与多级标签之间的双向链接网络（点击节点即可跳转）
           </p>
         </div>
 

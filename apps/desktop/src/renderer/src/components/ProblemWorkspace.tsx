@@ -29,6 +29,7 @@ import {
   Edit3,
   Columns2,
   RotateCcw,
+  RefreshCw,
 } from 'lucide-react';
 import { MarkdownViewer } from './MarkdownViewer';
 
@@ -94,6 +95,8 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
   const [judgeResult, setJudgeResult] = React.useState<JudgeRunSummary | null>(null);
   const [dirty, setDirty] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
+  const [confirmingDelete, setConfirmingDelete] = React.useState(false);
+  const [fetchingStatement, setFetchingStatement] = React.useState(false);
   const [reviewToast, setReviewToast] = React.useState<string | null>(null);
 
   // Sync local buffer when switching to another problem (or external MCP update)
@@ -123,8 +126,30 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
       setActiveFile(Object.keys(nextMap)[0]);
     }
     setJudgeResult(null);
+    setConfirmingDelete(false);
     setDirty(false);
   }, [problem.id, problem.updatedAt]);
+
+  const handleFetchStatement = async () => {
+    if (!url.trim()) return;
+    setFetchingStatement(true);
+    try {
+      const res = await window.coderrec.fetchProblemStatement(problem.id, url.trim());
+      setStatementText(res.problem.statement);
+      onProblemUpdated(res.problem);
+      setReviewToast(
+        res.fetchedSuccess
+          ? '已从原题链接成功抓取并更新题面正文！'
+          : '该网站未能直接拉取题面正文，已为您保留样例结构，可手动粘贴补充。'
+      );
+      setTimeout(() => setReviewToast(null), 3200);
+    } catch (err) {
+      setReviewToast(`拉取题面失败：${String(err)}`);
+      setTimeout(() => setReviewToast(null), 3200);
+    } finally {
+      setFetchingStatement(false);
+    }
+  };
 
   const handleSaveAll = React.useCallback(async () => {
     setSaving(true);
@@ -323,6 +348,20 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
               </span>
             )}
 
+            {which === 'statement' && url.trim() && (
+              <button
+                type="button"
+                onClick={handleFetchStatement}
+                disabled={fetchingStatement}
+                title="从原题 URL 自动抓取题面正文"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11.5px] text-[#0071e3] dark:text-[#409cff] hover:bg-[#0071e3]/10 disabled:opacity-50 transition-colors"
+                style={{ borderColor: 'var(--border-hairline)' }}
+              >
+                <RefreshCw className={`w-3 h-3 ${fetchingStatement ? 'animate-spin' : ''}`} />
+                <span>{fetchingStatement ? '抓取中...' : '拉取题面'}</span>
+              </button>
+            )}
+
             {which === 'editorial' && templates.length > 0 && docEditMode !== 'preview' && (
               <select
                 value=""
@@ -332,7 +371,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
                 className="text-[11.5px] px-2 py-1 rounded-md border bg-transparent"
                 style={{ borderColor: 'var(--border-hairline)' }}
               >
-                <option value="">+ 插入 [[算法板子]] 引用</option>
+                <option value="">+ 插入 [[算法模板]] 引用</option>
                 {templates.map((t) => (
                   <option key={t.id} value={t.id}>
                     [[{t.id}]] ({t.category})
@@ -752,6 +791,38 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
                 <ExternalLink className="w-3.5 h-3.5" />
               </button>
             )}
+
+            {confirmingDelete ? (
+              <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-red-500/12 border border-red-500/30 text-[12px]">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await window.coderrec.deleteProblem(problem.id);
+                    onProblemDeleted(problem.id);
+                  }}
+                  className="px-2 py-0.5 rounded bg-red-500 hover:bg-red-600 text-white font-medium"
+                >
+                  确认删除
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDelete(false)}
+                  className="px-1.5 py-0.5 rounded text-[var(--text-secondary)] hover:bg-black/10 dark:hover:bg-white/10"
+                >
+                  取消
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(true)}
+                title="删除当前题目"
+                className="p-1.5 rounded-lg border text-[var(--text-secondary)] hover:text-red-500 hover:border-red-500/40 hover:bg-red-500/10 transition-colors"
+                style={{ borderColor: 'var(--border-hairline)' }}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -1020,7 +1091,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
               <h3 className="text-[14px] font-semibold">题目来源与本地文件</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[12.5px]">
                 <div>
-                  <label className="block text-[var(--text-secondary)] mb-1">赛事 / 试卷来源</label>
+                  <label className="block text-[var(--text-secondary)] mb-1">题单 / 来源备注</label>
                   <input
                     type="text"
                     value={source}
@@ -1028,24 +1099,37 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
                       setSource(e.target.value);
                       setDirty(true);
                     }}
-                    placeholder="如：2025 ICPC 沈阳站 / 第十五届蓝桥杯省赛"
+                    placeholder="如：LeetCode 周赛 / 动态规划专题 / 经典面试题"
                     className="w-full px-3 py-1.5 rounded-lg border bg-transparent"
                     style={{ borderColor: 'var(--border-hairline)' }}
                   />
                 </div>
                 <div>
                   <label className="block text-[var(--text-secondary)] mb-1">原题 URL</label>
-                  <input
-                    type="text"
-                    value={url}
-                    onChange={(e) => {
-                      setUrl(e.target.value);
-                      setDirty(true);
-                    }}
-                    placeholder="https://..."
-                    className="w-full px-3 py-1.5 rounded-lg border bg-transparent"
-                    style={{ borderColor: 'var(--border-hairline)' }}
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={url}
+                      onChange={(e) => {
+                        setUrl(e.target.value);
+                        setDirty(true);
+                      }}
+                      placeholder="https://..."
+                      className="flex-1 px-3 py-1.5 rounded-lg border bg-transparent"
+                      style={{ borderColor: 'var(--border-hairline)' }}
+                    />
+                    {url.trim() && (
+                      <button
+                        type="button"
+                        onClick={handleFetchStatement}
+                        disabled={fetchingStatement}
+                        className="px-2.5 py-1.5 rounded-lg border text-[12px] text-[#0071e3] dark:text-[#409cff] hover:bg-[#0071e3]/10 shrink-0"
+                        style={{ borderColor: 'var(--border-hairline)' }}
+                      >
+                        {fetchingStatement ? '抓取中...' : '抓取题面'}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1061,12 +1145,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
 
                 <button
                   type="button"
-                  onClick={async () => {
-                    if (window.confirm(`确定删除题目「${problem.id} ${problem.title}」吗？`)) {
-                      await window.coderrec.deleteProblem(problem.id);
-                      onProblemDeleted(problem.id);
-                    }
-                  }}
+                  onClick={() => setConfirmingDelete(true)}
                   className="flex items-center gap-1 text-[12.5px] text-red-500 hover:underline"
                 >
                   <Trash2 className="w-3.5 h-3.5" />

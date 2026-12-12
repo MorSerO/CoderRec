@@ -21,8 +21,19 @@ function parseCliVaultArg(argv: string[]): string | undefined {
 }
 
 const cliVault = parseCliVaultArg(process.argv.slice(2));
-const activeVaultDir = resolveVaultPath(cliVault);
-const vault = new CoderRecVault(activeVaultDir);
+
+function getActiveVault(): CoderRecVault {
+  return new CoderRecVault(resolveVaultPath(cliVault));
+}
+
+// Dynamic proxy so switching workspace folder inside CoderRec GUI takes effect immediately without restarting MCP
+const vault = new Proxy({} as CoderRecVault, {
+  get(_target, prop) {
+    const instance = getActiveVault();
+    const val = (instance as unknown as Record<string | symbol, unknown>)[prop];
+    return typeof val === 'function' ? val.bind(instance) : val;
+  },
+});
 
 function jsonText(data: unknown) {
   return {
@@ -50,7 +61,7 @@ function errorText(err: unknown) {
 
 const server = new McpServer({
   name: 'coderrec',
-  version: '1.0.0',
+  version: '1.1.0',
 });
 
 // ============================================================================
@@ -64,7 +75,7 @@ server.tool(
     query: z.string().optional().describe('Fuzzy search keyword across ID, title, statement, editorial, and tags'),
     category: z.string().optional().describe('Category path prefix, e.g. "动态规划" or "动态规划/区间DP"'),
     tag: z.string().optional().describe('Hierarchical tag prefix without #, e.g. "DP/区间DP" or "易错"'),
-    oj: z.string().optional().describe('OJ name such as Codeforces, Luogu, AtCoder, Lanqiao, NowCoder, QOJ, LeetCode'),
+    oj: z.string().optional().describe('OJ name such as LeetCode, Codeforces, Luogu, AtCoder, NowCoder, QOJ, AcWing'),
     status: z.enum(['All', 'Todo', 'Upsolving', 'AC', 'Review']).optional().describe('Workflow status filter'),
     dueForReviewOnly: z.boolean().optional().describe('If true, return only problems scheduled for review today or marked Review'),
   },
@@ -108,12 +119,12 @@ server.tool(
   'Create a new problem or update an existing problem in the CoderRec workspace (metadata, category folder, tags, problem statement, editorial, solutions, and sample test cases).',
   {
     id: z.string().optional().describe('Optional explicit ID like "CF-1999E" or "LG-P1880". Auto-generated from oj + problemCode if omitted.'),
-    problemCode: z.string().optional().describe('OJ problem number, e.g. "P1880", "1999E", "2024省赛A-C"'),
+    problemCode: z.string().optional().describe('OJ problem number, e.g. "P1880", "1999E", "LC-300"'),
     title: z.string().describe('Problem title'),
-    oj: z.string().optional().describe('Platform: Codeforces, Luogu, AtCoder, Lanqiao, NowCoder, QOJ, LeetCode, etc.'),
-    source: z.string().optional().describe('Contest or paper source, e.g. "2025 ICPC 南京站" or "第十五届蓝桥杯省赛 C++ A组"'),
-    url: z.string().optional().describe('Original problem URL'),
-    difficulty: z.string().optional().describe('Difficulty rating or level, e.g. "1600", "普及+/提高", "省赛压轴"'),
+    oj: z.string().optional().describe('Platform: LeetCode, Codeforces, Luogu, AtCoder, NowCoder, QOJ, AcWing, etc.'),
+    source: z.string().optional().describe('Problem set or contest source, e.g. "Weekly Contest 410" or "Dynamic Programming Sheet"'),
+    url: z.string().optional().describe('Original problem URL (if statement is omitted on creation, CoderRec automatically fetches the concrete problem statement)'),
+    difficulty: z.string().optional().describe('Difficulty rating or level, e.g. "Medium", "1600", "普及+/提高"'),
     category: z.string().optional().describe('Slash-separated category folder path, e.g. "动态规划/区间DP"'),
     tags: z.array(z.string()).optional().describe('Hierarchical tags, e.g. ["DP/区间DP", "套路/破环成链", "易错/不开longlong"]'),
     status: z.enum(['Todo', 'Upsolving', 'AC', 'Review']).optional().describe('Problem solving status'),
@@ -272,9 +283,9 @@ server.tool(
 
 server.tool(
   'coderrec_manage_categories',
-  'Inspect or modify the nested algorithm category folder tree (list tree, create category, rename/move category, or delete empty category).',
+  'Inspect or modify the nested algorithm category folder tree (list tree, create category, rename/move category, delete empty category, or init_presets for standard empty algorithm category folders).',
   {
-    action: z.enum(['list', 'create', 'rename', 'delete']).default('list'),
+    action: z.enum(['list', 'create', 'rename', 'delete', 'init_presets']).default('list'),
     categoryPath: z.string().optional().describe('Category path like "动态规划/状压DP" (for create/rename/delete)'),
     newCategoryPath: z.string().optional().describe('New category path when action is "rename"'),
     force: z.boolean().optional().default(false).describe('Force delete non-empty category when action is "delete"'),
@@ -282,6 +293,10 @@ server.tool(
   async ({ action, categoryPath, newCategoryPath, force }) => {
     try {
       await vault.ensureInitialized();
+      if (action === 'init_presets') {
+        const created = await vault.initPresetCategories();
+        return jsonText({ createdCount: created.length, tree: await vault.getCategoryTree() });
+      }
       if (action === 'create') {
         if (!categoryPath) return errorText('categoryPath is required for create.');
         const created = await vault.createCategory(categoryPath);
@@ -330,12 +345,12 @@ server.tool(
 );
 
 // ============================================================================
-// 4. XCPC / Lanqiao Algorithm Templates ("算法板子库") & Contests ("补题单")
+// 4. Algorithm Code Templates & Practice / Contest Sheets
 // ============================================================================
 
 server.tool(
   'coderrec_list_templates',
-  'Search or list XCPC / Lanqiao algorithm code templates ("板子库") with complexity, summary, and code snippets.',
+  'Search or list reusable algorithm code templates with complexity, summary, and code snippets.',
   {
     query: z.string().optional().describe('Keyword search across title, tags, explanation, and code'),
     category: z.string().optional().describe('Category filter, e.g. "数据结构" or "图论"'),
@@ -356,17 +371,17 @@ server.tool(
 
 server.tool(
   'coderrec_upsert_template',
-  'Create or update a reusable XCPC / Lanqiao algorithm template ("算法板子") in Templates/. Can be linked from problem editorials via [[Template ID]].',
+  'Create or update a reusable algorithm code template in Templates/. Can be linked from problem editorials via [[Template ID]].',
   {
     id: z.string().optional().describe('Template identifier used in [[WikiLinks]], e.g. "懒标记线段树"'),
     title: z.string().describe('Human-readable template title'),
     category: z.string().optional().describe('Category folder, e.g. "数据结构", "图论", "数学与数论"'),
-    tags: z.array(z.string()).optional().describe('Tags like ["数据结构/线段树", "XCPC高频板子"]'),
+    tags: z.array(z.string()).optional().describe('Tags like ["数据结构/线段树", "常用模板"]'),
     complexity: z.string().optional().describe('Time/space complexity, e.g. "O(N log N)"'),
     language: z.enum(['cpp', 'python', 'java']).optional().default('cpp'),
     summary: z.string().optional().describe('One-line usage summary and pitfall reminder'),
     content: z.string().optional().describe('Markdown algorithm notes & math formulas'),
-    code: z.string().describe('Clean, battle-tested template code'),
+    code: z.string().describe('Clean, reusable template code'),
   },
   async (args) => {
     try {
@@ -384,14 +399,14 @@ server.tool(
 
 server.tool(
   'coderrec_manage_contest',
-  'List, get, create, or update contest upsolving sheets (e.g. XCPC regional virtual contests or Lanqiao Cup past papers).',
+  'List, get, create, or update practice problem lists and contest upsolving sheets.',
   {
     action: z.enum(['list', 'get', 'upsert', 'delete']).default('list'),
-    contestId: z.string().optional().describe('Contest ID for get/delete/upsert'),
-    title: z.string().optional().describe('Contest title for upsert'),
-    type: z.enum(['XCPC', 'Lanqiao', 'Codeforces', 'AtCoder', 'Custom']).optional(),
+    contestId: z.string().optional().describe('Sheet/Contest ID for get/delete/upsert'),
+    title: z.string().optional().describe('Sheet/Contest title for upsert'),
+    type: z.enum(['Practice', 'Contest', 'LeetCode', 'Codeforces', 'AtCoder', 'Custom']).optional(),
     date: z.string().optional().describe('YYYY-MM-DD date string'),
-    durationMinutes: z.number().optional().describe('Duration in minutes (e.g. 300 for XCPC, 240 for Lanqiao)'),
+    durationMinutes: z.number().optional().describe('Duration in minutes (e.g. 90, 120, 300)'),
     problems: z
       .array(
         z.object({
@@ -537,7 +552,7 @@ server.resource('category-tree', 'coderrec://categories/tree', async (uri) => {
 
 server.prompt(
   'upsolve-problem',
-  'Standard workflow prompt to archive, test, and write a deep XCPC/Lanqiao editorial for an algorithm problem in CoderRec',
+  'Standard workflow prompt to archive, test, and write a structured editorial for an algorithm problem in CoderRec',
   {
     problemInfo: z.string().describe('Problem URL, title, pasted statement, or draft code'),
   },
@@ -547,7 +562,7 @@ server.prompt(
         role: 'user',
         content: {
           type: 'text',
-          text: `请帮我将以下题目整理并归档进 CoderRec 题库：\n\n${problemInfo}\n\n请先调用 coderrec_manage_categories 与 coderrec_list_templates 查看我现有的分类目录树和算法板子库，然后将题目归入最合适的分类，补全规范 KaTeX 题面、测试样例、带 [[双链]] 与 #易错/* 标签的复盘题解，并用 coderrec_run_tests 验证代码通过样例。`,
+          text: `请帮我将以下题目整理并归档进 CoderRec 题库：\n\n${problemInfo}\n\n请先调用 coderrec_manage_categories 与 coderrec_list_templates 查看我现有的分类目录树和算法模板库，然后将题目归入最合适的分类，补全规范 KaTeX 题面、测试样例、带 [[双链]] 与 #易错/* 标签的复盘题解，并用 coderrec_run_tests 验证代码通过样例。`,
         },
       },
     ],
@@ -556,7 +571,7 @@ server.prompt(
 
 server.prompt(
   'weekly-coach-report',
-  'Analyze CoderRec training statistics, due reviews, and recurring contest pitfalls to create an actionable XCPC / Lanqiao training plan',
+  'Analyze CoderRec training statistics, due reviews, and recurring pitfalls to create an actionable study plan',
   {},
   () => ({
     messages: [
@@ -564,7 +579,7 @@ server.prompt(
         role: 'user',
         content: {
           type: 'text',
-          text: `请调用 coderrec_get_review_and_stats 与 coderrec_manage_contest 分析我当前的 XCPC / 蓝桥杯备战进度，指出我的薄弱专题、高频踩坑标签（#易错/*）、待补题清单与今日待复习题目，并给出接下来一周的针对性训练建议。`,
+          text: `请调用 coderrec_get_review_and_stats 与 coderrec_manage_contest 分析我当前的算法学习与刷题进度，指出我的薄弱专题、高频踩坑标签（#易错/*）、待完成题单与今日待复习题目，并给出接下来一周的针对性练习建议。`,
         },
       },
     ],

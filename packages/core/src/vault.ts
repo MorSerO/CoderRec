@@ -42,8 +42,9 @@ import {
 } from './utils.js';
 import { runLocalJudge } from './judge.js';
 import { buildPrintableTemplateBookHtml } from './exporter.js';
+import { fetchProblemStatementFromUrl } from './fetcher.js';
 import {
-  DEFAULT_XCPC_CATEGORIES,
+  DEFAULT_ALGORITHM_CATEGORIES,
   STARTER_CONTESTS,
   STARTER_PROBLEMS,
   STARTER_TEMPLATES,
@@ -147,9 +148,10 @@ export class CoderRecVault {
   }
 
   /**
-   * Ensure Vault directories exist. If brand-new empty Vault, seed XCPC & Lanqiao taxonomy + starter examples.
+   * Ensure Vault directories exist. By default creates a clean, empty workspace
+   * without pre-populating test/demo items unless seedDemoData is explicitly true.
    */
-  public async ensureInitialized(seedIfEmpty = true): Promise<void> {
+  public async ensureInitialized(seedDemoData = false): Promise<void> {
     await fs.mkdir(this.metaDir, { recursive: true });
     await fs.mkdir(this.problemsDir, { recursive: true });
     await fs.mkdir(this.templatesDir, { recursive: true });
@@ -163,12 +165,10 @@ export class CoderRecVault {
       await fs.writeFile(this.configPath, JSON.stringify(DEFAULT_VAULT_CONFIG, null, 2), 'utf8');
     }
 
-    if (isBrandNew && seedIfEmpty) {
+    if (isBrandNew && seedDemoData) {
       const existingProblems = await this.scanProblemFolders();
       if (existingProblems.length === 0) {
-        for (const cat of DEFAULT_XCPC_CATEGORIES) {
-          await this.createCategory(cat);
-        }
+        await this.initPresetCategories();
         for (const tpl of STARTER_TEMPLATES) {
           await this.upsertTemplate(tpl);
         }
@@ -178,14 +178,32 @@ export class CoderRecVault {
         for (const contest of STARTER_CONTESTS) {
           await this.upsertContest(contest);
         }
-        // Write a CoderRec Workspace README
-        await fs.writeFile(
-          path.join(this.rootDir, 'README.md'),
-          `# ${DEFAULT_VAULT_CONFIG.vaultName}\n\n本数据仓库由 **CoderRec** 统一管理，支持直接纳入 **Git** 进行版本控制与多端同步。\n\n- \`Problems/\`：按算法分类树组织的题目、题解（支持 KaTeX 与 \`[[双链引用]]\`）、多语言代码与本地评测样例\n- \`Templates/\`：XCPC / 蓝桥杯核心算法板子库\n- \`Contests/\`：VP 训练与真题补题追踪单\n`,
-          'utf8'
-        );
       }
     }
+  }
+
+  /**
+   * Explicitly create the recommended empty algorithm category folder skeleton (no test problems).
+   */
+  public async initPresetCategories(): Promise<string[]> {
+    const created: string[] = [];
+    for (const cat of DEFAULT_ALGORITHM_CATEGORIES) {
+      created.push(await this.createCategory(cat));
+    }
+    return created;
+  }
+
+  /**
+   * Clear all problems, templates, and contest sheets in the workspace, leaving a clean slate.
+   */
+  public async clearAllContent(): Promise<void> {
+    await fs.rm(this.problemsDir, { recursive: true, force: true });
+    await fs.rm(this.templatesDir, { recursive: true, force: true });
+    await fs.rm(this.contestsDir, { recursive: true, force: true });
+    await fs.rm(path.join(this.rootDir, 'README.md'), { force: true }).catch(() => {});
+    await fs.mkdir(this.problemsDir, { recursive: true });
+    await fs.mkdir(this.templatesDir, { recursive: true });
+    await fs.mkdir(this.contestsDir, { recursive: true });
   }
 
   public async getConfig(): Promise<VaultConfig> {
@@ -497,11 +515,23 @@ export class CoderRecVault {
     if (nextReviewAt) frontmatterObj.nextReviewAt = nextReviewAt;
     if (solvedAt) frontmatterObj.solvedAt = solvedAt;
 
-    const statementBody =
-      input.statement !== undefined
-        ? input.statement
-        : existing?.statement ??
-          `## 题目描述\n\n请在此处填写题面描述（支持 LaTeX 公式如 $O(N \\log N)$）。\n\n## 输入格式\n\n\n## 输出格式\n\n`;
+    let statementBody: string;
+    if (input.statement !== undefined) {
+      statementBody = input.statement;
+    } else if (existing?.statement) {
+      statementBody = existing.statement;
+    } else if (input.url && /^https?:\/\//i.test(input.url.trim())) {
+      const fetched = await fetchProblemStatementFromUrl(input.url.trim(), {
+        source: String(frontmatterObj.source || ''),
+        oj: String(frontmatterObj.oj || ''),
+        timeLimitMs: Number(frontmatterObj.timeLimitMs) || 1000,
+        memoryLimitMb: Number(frontmatterObj.memoryLimitMb) || 256,
+        testCases: input.testCases,
+      });
+      statementBody = fetched.statementMarkdown;
+    } else {
+      statementBody = `## 题目描述\n\n请在此处填写题面描述（支持 LaTeX 公式如 $O(N \\log N)$）。\n\n## 输入格式\n\n\n## 输出格式\n\n`;
+    }
 
     const problemMdContent = matter.stringify(`\n${statementBody.trim()}\n`, frontmatterObj);
     await fs.writeFile(path.join(targetFolder, 'problem.md'), problemMdContent, 'utf8');
@@ -824,7 +854,7 @@ export class CoderRecVault {
   }
 
   // ============================================================================
-  // Algorithm Templates ("板子库") CRUD & Printable TRD Export
+  // Algorithm Templates CRUD & Printable Handbook Export
   // ============================================================================
 
   private async scanTemplateFiles(): Promise<string[]> {
@@ -1032,9 +1062,13 @@ export class CoderRecVault {
         sheets.push({
           id: String(data.id || base),
           title: String(data.title || base),
-          type: (['XCPC', 'Lanqiao', 'Codeforces', 'AtCoder', 'Custom'].includes(data.type)
-            ? data.type
-            : 'Custom') as ContestSheet['type'],
+          type: (
+            ['Practice', 'Contest', 'LeetCode', 'Codeforces', 'AtCoder', 'Custom'].includes(
+              data.type
+            )
+              ? data.type
+              : 'Custom'
+          ) as ContestSheet['type'],
           date: String(data.date || nowIso.slice(0, 10)),
           durationMinutes: Number(data.durationMinutes) || 300,
           problems: Array.isArray(data.problems) ? (data.problems as ContestProblemItem[]) : [],
@@ -1073,7 +1107,7 @@ export class CoderRecVault {
     const frontmatter = {
       id,
       title: (input.title || existing?.title || id).trim(),
-      type: input.type ?? existing?.type ?? 'XCPC',
+      type: input.type ?? existing?.type ?? 'Practice',
       date: input.date ?? existing?.date ?? nowIso.slice(0, 10),
       durationMinutes: input.durationMinutes ?? existing?.durationMinutes ?? 300,
       problems,
@@ -1416,8 +1450,40 @@ export class CoderRecVault {
   }
 
   // ============================================================================
-  // Competitive Companion Browser Extension Importer (port 27121 payload)
+  // Competitive Companion Browser Extension Importer & URL Statement Fetcher
   // ============================================================================
+
+  public async refreshProblemStatementFromUrl(
+    problemId: string,
+    urlOverride?: string
+  ): Promise<{ problem: ProblemDetail; fetchedSuccess: boolean }> {
+    const existing = await this.getProblem(problemId);
+    if (!existing) throw new Error(`Problem not found: ${problemId}`);
+    const targetUrl = (urlOverride ?? existing.url).trim();
+    if (!targetUrl) {
+      throw new Error('请先填写有效的题目原题 URL 链接');
+    }
+
+    const fetched = await fetchProblemStatementFromUrl(targetUrl, {
+      source: existing.source,
+      oj: existing.oj,
+      timeLimitMs: existing.timeLimitMs,
+      memoryLimitMb: existing.memoryLimitMb,
+      testCases: existing.testCases,
+    });
+
+    const updated = await this.upsertProblem({
+      id: existing.id,
+      title: existing.title,
+      url: targetUrl,
+      statement: fetched.statementMarkdown,
+    });
+
+    return {
+      problem: updated,
+      fetchedSuccess: fetched.fetchedSuccess,
+    };
+  }
 
   public async importFromCompetitiveCompanion(payload: Record<string, unknown>): Promise<ProblemDetail> {
     const rawName = String(payload.name || 'Imported Problem').trim();
@@ -1428,23 +1494,30 @@ export class CoderRecVault {
 
     let oj = 'Other';
     const lowerGroup = `${rawGroup} ${url}`.toLowerCase();
-    if (lowerGroup.includes('codeforces')) oj = 'Codeforces';
+    if (lowerGroup.includes('leetcode')) oj = 'LeetCode';
+    else if (lowerGroup.includes('codeforces')) oj = 'Codeforces';
     else if (lowerGroup.includes('luogu') || lowerGroup.includes('洛谷')) oj = 'Luogu';
     else if (lowerGroup.includes('atcoder')) oj = 'AtCoder';
     else if (lowerGroup.includes('nowcoder') || lowerGroup.includes('牛客')) oj = 'NowCoder';
-    else if (lowerGroup.includes('lanqiao') || lowerGroup.includes('蓝桥')) oj = 'Lanqiao';
     else if (lowerGroup.includes('qoj')) oj = 'QOJ';
     else if (lowerGroup.includes('acwing')) oj = 'AcWing';
-    else if (lowerGroup.includes('leetcode')) oj = 'LeetCode';
+    else if (lowerGroup.includes('hdu')) oj = 'HDU';
 
-    // Try extracting code like "P1001" or "A. Title" or URL code
+    // Extract clean problem code from URL or title
     let problemCode = '';
     const luoguMatch = url.match(/problem\/([A-Za-z0-9_]+)/);
     const cfMatch = url.match(/(?:contest|problemset\/problem)\/(\d+)\/(?:problem\/)?([A-Za-z0-9]+)/);
+    const atcoderMatch = url.match(/tasks\/([A-Za-z0-9_]+)/);
+    const lcMatch = url.match(/problems\/([a-z0-9\-]+)/i);
     if (cfMatch) {
       problemCode = `${cfMatch[1]}${cfMatch[2]}`;
     } else if (luoguMatch) {
       problemCode = luoguMatch[1];
+    } else if (atcoderMatch) {
+      problemCode = atcoderMatch[1].toUpperCase();
+    } else if (lcMatch) {
+      const leadingNum = rawName.match(/^(\d+)\./);
+      problemCode = leadingNum ? leadingNum[1] : lcMatch[1];
     } else {
       problemCode = crypto.randomUUID().slice(0, 6).toUpperCase();
     }
@@ -1457,10 +1530,19 @@ export class CoderRecVault {
       expectedOutput: String(t.output || ''),
     }));
 
+    // Automatically fetch and convert the concrete problem statement from the OJ webpage!
+    const fetched = await fetchProblemStatementFromUrl(url, {
+      source: rawGroup,
+      oj,
+      timeLimitMs,
+      memoryLimitMb,
+      testCases,
+    });
+
     const config = await this.getConfig();
     return this.upsertProblem({
       problemCode,
-      title: rawName,
+      title: rawName || fetched.title || problemCode,
       oj,
       source: rawGroup,
       url,
@@ -1469,7 +1551,7 @@ export class CoderRecVault {
       timeLimitMs,
       memoryLimitMb,
       testCases,
-      statement: `## 题目来源\n\n- 赛事/题库：${rawGroup || oj}\n- 原题链接：${url || '无'}\n- 时空限制：${timeLimitMs} ms / ${memoryLimitMb} MB\n\n## 题目描述\n\n> 已通过 Competitive Companion 自动导入 ${testCases.length} 组测试样例，可在此补充题面摘要或直接开始编写代码评测。\n`,
+      statement: fetched.statementMarkdown,
     });
   }
 }

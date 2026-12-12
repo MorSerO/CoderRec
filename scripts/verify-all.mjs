@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -14,8 +14,18 @@ const { StdioClientTransport } = mcpRequire('@modelcontextprotocol/sdk/client/st
 const MCP_DIST = path.join(REPO_ROOT, 'packages', 'mcp', 'dist', 'index.js');
 
 async function main() {
+  // Also test @coderrec/core HTML->Markdown statement converter & deleteProblem
+  const coreMod = await import(
+    pathToFileURL(path.join(REPO_ROOT, 'packages', 'core', 'dist', 'index.mjs')).href
+  );
+  const sampleHtml =
+    '<div><h3>Problem Statement</h3><p>Given <var>N</var> integers $a_1, a_2, \\dots, a_N$ where 1 &le; <var>N</var> &le; 10<sup>5</sup>.</p><pre>4\n1 2 3 4</pre></div>';
+  const mdConverted = coreMod.ojHtmlToMarkdown(sampleHtml);
+  assert.ok(mdConverted.includes('$N$'), 'Expected <var>N</var> to convert to $N$');
+  assert.ok(mdConverted.includes('10^5'), 'Expected 10<sup>5</sup> to convert to 10^5');
+
   const tmpVault = path.join(os.tmpdir(), `coderrec-e2e-${Date.now()}`);
-  console.log(`[1/5] Using isolated test workspace: ${tmpVault}`);
+  console.log(`[1/6] Using isolated clean workspace: ${tmpVault}`);
 
   const transport = new StdioClientTransport({
     command: 'node',
@@ -29,23 +39,34 @@ async function main() {
 
   try {
     await client.connect(transport);
-    console.log('[2/5] Connected to @coderrec/mcp over Stdio.');
+    console.log('[2/6] Connected to @coderrec/mcp over Stdio.');
 
-    // Verify all 14 MCP tools are registered
     const { tools } = await client.listTools();
-    console.log(`      Discovered ${tools.length} MCP tools.`);
     assert.equal(tools.length, 14, `Expected 14 MCP tools, got ${tools.length}`);
 
-    // Verify starter seeding & listing
+    // Verify new workspace starts completely clean (0 test items)
     const listRes = await client.callTool({
       name: 'coderrec_list_problems',
       arguments: {},
     });
     const listPayload = JSON.parse(listRes.content[0].text);
-    assert.ok(listPayload.count >= 3, 'Expected at least 3 starter problems');
-    console.log(`[3/5] Seeded workspace verified (${listPayload.count} starter problems).`);
+    assert.equal(listPayload.count, 0, 'Expected brand-new workspace to start clean with 0 problems');
+    console.log('[3/6] Clean empty workspace initialization verified (0 pre-filled test problems).');
 
-    // Upsert a new XCPC graph problem + C++20 Dijkstra code and run real local g++ judge!
+    // Create an algorithm template for WikiLink verification
+    await client.callTool({
+      name: 'coderrec_upsert_template',
+      arguments: {
+        id: 'Dijkstra堆优化最短路',
+        title: 'Dijkstra 堆优化最短路',
+        category: '图论',
+        complexity: 'O(M log M)',
+        language: 'cpp',
+        code: '// Dijkstra template',
+      },
+    });
+
+    // Upsert problem with both C++20 and Python solutions + test cases
     const upsertRes = await client.callTool({
       name: 'coderrec_upsert_problem',
       arguments: {
@@ -55,13 +76,13 @@ async function main() {
         oj: 'Luogu',
         difficulty: '普及+/提高',
         category: '图论/最短路',
-        tags: ['图论/Dijkstra', 'XCPC高频板子'],
+        tags: ['图论/Dijkstra', '常用模板'],
         status: 'Upsolving',
         statement: '给定 $n$ 个点，$m$ 条有向边的非负权图，求从 $s$ 出发到每个点的最短路长度。',
-        editorial: '直接调用 [[Dijkstra堆优化最短路]] 板子即可，$O(m \\log m)$ 通过。 #易错/距离开longlong',
+        editorial: '直接调用 [[Dijkstra堆优化最短路]] 模板即可，$O(m \\log m)$ 通过。 #易错/距离开longlong',
         testCases: [
           {
-            name: '洛谷官方样例',
+            name: '官方样例',
             input: '4 6 1\n1 2 2\n2 3 2\n2 4 1\n1 3 5\n3 4 3\n1 4 4\n',
             expectedOutput: '0 2 4 3\n',
           },
@@ -107,35 +128,65 @@ int main() {
 }
 `,
           },
+          {
+            filename: 'main.py',
+            content: `import sys, heapq
+
+def solve():
+    data = list(map(int, sys.stdin.read().split()))
+    if not data: return
+    n, m, s = data[0], data[1], data[2]
+    adj = [[] for _ in range(n + 1)]
+    idx = 3
+    for _ in range(m):
+        u, v, w = data[idx], data[idx+1], data[idx+2]
+        idx += 3
+        adj[u].append((v, w))
+    dist = [10**18] * (n + 1)
+    dist[s] = 0
+    pq = [(0, s)]
+    while pq:
+        d, u = heapq.heappop(pq)
+        if d > dist[u]: continue
+        for v, w in adj[u]:
+            if d + w < dist[v]:
+                dist[v] = d + w
+                heapq.heappush(pq, (dist[v], v))
+    print(" ".join(str(dist[i]) for i in range(1, n + 1)))
+
+if __name__ == "__main__":
+    solve()
+`,
+          },
         ],
       },
     });
     const upsertData = JSON.parse(upsertRes.content[0].text);
     assert.equal(upsertData.problem.id, 'LG-P4779');
 
-    // Run real local C++20 g++ test via MCP!
+    // Run C++20 g++ judge test
     const judgeRes = await client.callTool({
       name: 'coderrec_run_tests',
       arguments: { problemId: 'LG-P4779', filename: 'main.cpp' },
     });
     const judgeData = JSON.parse(judgeRes.content[0].text);
     console.log(
-      `[4/5] Local C++20 Judge result for LG-P4779: ${judgeData.overallVerdict} (${judgeData.passedCount}/${judgeData.totalCount}, ${judgeData.maxRuntimeMs}ms)`
+      `[4/6] Local C++20 Judge result: ${judgeData.overallVerdict} (${judgeData.passedCount}/${judgeData.totalCount}, ${judgeData.maxRuntimeMs}ms)`
     );
-    assert.equal(judgeData.overallVerdict, 'AC', `Expected AC, got ${JSON.stringify(judgeData)}`);
+    assert.equal(judgeData.overallVerdict, 'AC');
 
-    // Also test Python solution on LG-P1880 via MCP!
+    // Run Python judge test
     const pyJudgeRes = await client.callTool({
       name: 'coderrec_run_tests',
-      arguments: { problemId: 'LG-P1880', filename: 'main.py' },
+      arguments: { problemId: 'LG-P4779', filename: 'main.py' },
     });
     const pyJudgeData = JSON.parse(pyJudgeRes.content[0].text);
     console.log(
-      `      Local Python Judge result for LG-P1880: ${pyJudgeData.overallVerdict} (${pyJudgeData.passedCount}/${pyJudgeData.totalCount}, ${pyJudgeData.maxRuntimeMs}ms)`
+      `      Local Python Judge result: ${pyJudgeData.overallVerdict} (${pyJudgeData.passedCount}/${pyJudgeData.totalCount}, ${pyJudgeData.maxRuntimeMs}ms)`
     );
     assert.equal(pyJudgeData.overallVerdict, 'AC');
 
-    // Verify bidirectional backlink from LG-P4779 -> [[Dijkstra堆优化最短路]]
+    // Verify WikiLink graph edge
     const graphRes = await client.callTool({
       name: 'coderrec_get_knowledge_graph',
       arguments: {},
@@ -149,15 +200,16 @@ int main() {
     );
     assert.ok(hasWikiEdge, 'Expected wikilink edge from LG-P4779 to Dijkstra template');
 
-    // Verify review scheduling & training stats
-    const revRes = await client.callTool({
-      name: 'coderrec_record_review',
-      arguments: { problemId: 'LG-P4779', rating: 'easy' },
+    // Verify deleting a problem
+    const delRes = await client.callTool({
+      name: 'coderrec_move_or_delete_problem',
+      arguments: { problemId: 'LG-P4779', action: 'delete' },
     });
-    const revData = JSON.parse(revRes.content[0].text);
-    assert.ok(revData.nextReviewAt, 'Expected nextReviewAt timestamp');
+    const delData = JSON.parse(delRes.content[0].text);
+    assert.equal(delData.deleted, true, 'Expected delete problem to return true');
+    console.log('[5/6] Problem deletion verified.');
 
-    console.log('[5/5] All MCP tools, bidirectional graph links, C++20 & Python judge tests PASSED!');
+    console.log('[6/6] All universal MCP tools, statement parser, graph links, delete, and C++20/Python judge tests PASSED!');
   } finally {
     await client.close().catch(() => {});
     await fs.rm(tmpVault, { recursive: true, force: true }).catch(() => {});

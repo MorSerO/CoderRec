@@ -1,8 +1,8 @@
 {
   "name": "coderrec-monorepo",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "CoderRec - Apple-style XCPC & Lanqiao Cup algorithm training workspace with native knowledge graph, local judge, MCP server, and Agent Skills",
+  "description": "CoderRec - Universal Apple-style algorithm & programming workspace with knowledge graph, local judge, MCP server, and Agent Skills",
   "scripts": {
     "build": "pnpm --filter @coderrec/core build && pnpm --filter @coderrec/mcp build && pnpm --filter @coderrec/desktop build",
     "build:core": "pnpm --filter @coderrec/core build",

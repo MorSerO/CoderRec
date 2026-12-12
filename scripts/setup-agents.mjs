@@ -122,13 +122,13 @@ async function installAntigravityPlugin() {
   const pluginManifest = {
     name: 'coderrec',
     displayName: 'CoderRec',
-    version: '1.0.0',
-    description: 'XCPC & Lanqiao Cup competitive programming workspace: manage problems, editorials, templates, reviews, and run local C++/Python sample tests.',
+    version: '1.1.0',
+    description: 'Universal algorithm & programming workspace: manage problems, editorials, code templates, reviews, and run local C++/Python/Java sample tests.',
     logo: 'assets/logo.svg',
     suggestedPrompts: [
       '查看我今日待复习的算法题目与薄弱专题统计',
       '帮我把刚写的题目与代码归档进 CoderRec 并本地评测样例',
-      '列出我当前的 XCPC 算法板子库并检查缺失的高频模板',
+      '列出我当前的算法代码模板库并检查可补充的常用模板',
     ],
   };
   await fs.writeFile(path.join(pluginDir, 'plugin.json'), JSON.stringify(pluginManifest, null, 2), 'utf8');

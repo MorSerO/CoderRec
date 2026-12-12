@@ -30,15 +30,13 @@ export function sanitizeFilenameSegment(input: string): string {
  */
 export function buildProblemId(oj?: string, problemCode?: string, title?: string): string {
   const prefixMap: Record<string, string> = {
+    leetcode: 'LC',
     codeforces: 'CF',
     luogu: 'LG',
     洛谷: 'LG',
     atcoder: 'AT',
-    lanqiao: 'LQ',
-    蓝桥杯: 'LQ',
     nowcoder: 'NC',
     牛客: 'NC',
-    leetcode: 'LC',
     qoj: 'QOJ',
     hdu: 'HDU',
     acwing: 'ACW',

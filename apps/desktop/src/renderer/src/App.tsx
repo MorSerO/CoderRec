@@ -22,6 +22,7 @@ import { KnowledgeGraphView } from './components/KnowledgeGraphView';
 import { TrainingDashboard } from './components/TrainingDashboard';
 import { CommandPalette } from './components/CommandPalette';
 import { CreateModal, ModalDialogState } from './components/CreateModal';
+import { UserGuideView } from './components/UserGuideView';
 
 function flattenCategories(nodes: CategoryNode[]): string[] {
   const out: string[] = [];
@@ -152,6 +153,9 @@ export const App: React.FC = () => {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault();
         setModalState({ kind: 'new-problem' });
+      } else if (e.key === 'F1') {
+        e.preventDefault();
+        setActiveNav({ kind: 'guide' });
       }
     };
     window.addEventListener('keydown', onKey);
@@ -224,7 +228,8 @@ export const App: React.FC = () => {
         activeNav.kind === 'templates' ||
         activeNav.kind === 'contest' ||
         activeNav.kind === 'graph' ||
-        activeNav.kind === 'dashboard'
+        activeNav.kind === 'dashboard' ||
+        activeNav.kind === 'guide'
       ) {
         setActiveNav({ kind: 'all' });
       }
@@ -295,7 +300,7 @@ export const App: React.FC = () => {
       case 'oj':
         return `${activeNav.oj} 题库`;
       case 'templates':
-        return 'XCPC 算法板子库';
+        return '算法模板库';
       default:
         return '题库列表';
     }
@@ -306,7 +311,8 @@ export const App: React.FC = () => {
     listPaneOpen &&
     activeNav.kind !== 'graph' &&
     activeNav.kind !== 'dashboard' &&
-    activeNav.kind !== 'contest';
+    activeNav.kind !== 'contest' &&
+    activeNav.kind !== 'guide';
 
   return (
     <div className="w-screen h-screen flex flex-col overflow-hidden">
@@ -316,10 +322,14 @@ export const App: React.FC = () => {
         darkMode={darkMode}
         sidebarOpen={sidebarOpen}
         listPaneOpen={listPaneOpen}
+        guideActive={activeNav.kind === 'guide'}
         onToggleDarkMode={() => setDarkMode((v) => !v)}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         onToggleListPane={() => setListPaneOpen((v) => !v)}
         onOpenCommandPalette={() => setPaletteOpen(true)}
+        onOpenGuide={() =>
+          setActiveNav((prev) => (prev.kind === 'guide' ? { kind: 'all' } : { kind: 'guide' }))
+        }
         onSwitchVault={async () => {
           const switched = await window.coderrec.selectAndSwitchVault();
           if (switched) {
@@ -375,6 +385,20 @@ export const App: React.FC = () => {
             onChangeStatusFilter={setStatusFilter}
             onSelectProblem={handleOpenProblem}
             onSelectTemplate={handleOpenTemplate}
+            onDeleteProblem={async (id) => {
+              await window.coderrec.deleteProblem(id);
+              if (selectedProblem?.id === id) {
+                setSelectedProblem(null);
+              }
+              await reloadVaultData();
+            }}
+            onDeleteTemplate={async (id) => {
+              await window.coderrec.deleteTemplate(id);
+              if (selectedTemplate?.id === id) {
+                setSelectedTemplate(null);
+              }
+              await reloadVaultData();
+            }}
             onCreateNew={() =>
               setModalState(
                 activeNav.kind === 'templates'
@@ -390,7 +414,20 @@ export const App: React.FC = () => {
         )}
 
         {/* Main Workspace Switcher */}
-        {activeNav.kind === 'graph' ? (
+        {activeNav.kind === 'guide' ? (
+          <UserGuideView
+            vaultPath={vaultPath}
+            companionPort={companionPort}
+            hasCategories={allCategoryPaths.length > 0}
+            onNewProblem={() => setModalState({ kind: 'new-problem' })}
+            onNewTemplate={() => setModalState({ kind: 'new-template' })}
+            onNewContest={() => setModalState({ kind: 'new-contest' })}
+            onInitPresetCategories={async () => {
+              await window.coderrec.initPresetCategories();
+              await reloadVaultData();
+            }}
+          />
+        ) : activeNav.kind === 'graph' ? (
           <KnowledgeGraphView
             graph={graph}
             darkMode={darkMode}
@@ -437,7 +474,9 @@ export const App: React.FC = () => {
               const created = await window.coderrec.upsertProblem({
                 problemCode: item.index,
                 title: item.title,
-                oj: selectedContest.type === 'Lanqiao' ? 'Lanqiao' : 'Other',
+                oj: ['LeetCode', 'Codeforces', 'AtCoder'].includes(selectedContest.type)
+                  ? selectedContest.type
+                  : 'Other',
                 source: contestTitle,
                 status: item.upsolved || item.solvedInContest ? 'AC' : 'Upsolving',
                 category: '未分类',
@@ -488,9 +527,25 @@ export const App: React.FC = () => {
             onSelectTag={(tag) => setActiveNav({ kind: 'tag', tag })}
           />
         ) : (
-          <div className="flex-1 flex items-center justify-center text-[13.5px] text-[var(--text-tertiary)]">
-            选择左侧题目或点击「+ 新建题目」开始备战
-          </div>
+          <UserGuideView
+            vaultPath={vaultPath}
+            companionPort={companionPort}
+            hasCategories={allCategoryPaths.length > 0}
+            isWelcomeEmptyState
+            onNewProblem={() =>
+              setModalState({
+                kind: 'new-problem',
+                defaultCategory:
+                  activeNav.kind === 'category' ? activeNav.path : undefined,
+              })
+            }
+            onNewTemplate={() => setModalState({ kind: 'new-template' })}
+            onNewContest={() => setModalState({ kind: 'new-contest' })}
+            onInitPresetCategories={async () => {
+              await window.coderrec.initPresetCategories();
+              await reloadVaultData();
+            }}
+          />
         )}
       </div>
 
@@ -508,6 +563,7 @@ export const App: React.FC = () => {
         onNewTemplate={() => setModalState({ kind: 'new-template' })}
         onExportBook={() => window.coderrec.exportTemplateBook()}
         onToggleTheme={() => setDarkMode((v) => !v)}
+        onOpenGuide={() => setActiveNav({ kind: 'guide' })}
         onSwitchVault={async () => {
           const switched = await window.coderrec.selectAndSwitchVault();
           if (switched) await reloadVaultData();

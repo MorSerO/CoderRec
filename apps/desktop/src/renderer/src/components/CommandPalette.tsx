@@ -9,6 +9,7 @@ import {
   Printer,
   SunMoon,
   FolderOpen,
+  BookOpen,
 } from 'lucide-react';
 
 interface CommandPaletteProps {
@@ -25,6 +26,7 @@ interface CommandPaletteProps {
   onExportBook: () => void;
   onToggleTheme: () => void;
   onSwitchVault: () => void;
+  onOpenGuide: () => void;
 }
 
 interface PaletteEntry {
@@ -49,6 +51,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onExportBook,
   onToggleTheme,
   onSwitchVault,
+  onOpenGuide,
 }) => {
   const [query, setQuery] = React.useState('');
   const [activeIndex, setActiveIndex] = React.useState(0);
@@ -65,6 +68,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
     const quickCommands: PaletteEntry[] = [
       {
+        id: 'cmd:open-guide',
+        label: '查看 CoderRec 操作说明与快捷键指南',
+        subtitle: '使用帮助 · 快速上手、双链语法、浏览器抓题与 AI Agent 协同说明 (F1)',
+        icon: <BookOpen className="w-4 h-4 text-[#0071e3]" />,
+        action: onOpenGuide,
+      },
+      {
         id: 'cmd:new-problem',
         label: '新建算法题目',
         subtitle: '快捷操作 · 录入新题面、题解与测试样例',
@@ -73,15 +83,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       },
       {
         id: 'cmd:new-template',
-        label: '新建 XCPC 算法板子',
-        subtitle: '快捷操作 · 沉淀可复用算法模板',
+        label: '新建算法代码模板',
+        subtitle: '快捷操作 · 沉淀可复用算法与数据结构代码模板',
         icon: <BookMarked className="w-4 h-4 text-indigo-500" />,
         action: onNewTemplate,
       },
       {
-        id: 'cmd:export-trd',
-        label: '导出打印版 XCPC 板子手册 (HTML / PDF)',
-        subtitle: '快捷操作 · 自动汇总带目录的赛场打印版 TRD',
+        id: 'cmd:export-handbook',
+        label: '导出可打印算法模板手册 (HTML / PDF)',
+        subtitle: '快捷操作 · 自动汇总带双栏目录的排版文档',
         icon: <Printer className="w-4 h-4 text-emerald-500" />,
         action: onExportBook,
       },
@@ -143,6 +153,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onExportBook,
     onToggleTheme,
     onSwitchVault,
+    onOpenGuide,
     onSelectProblem,
     onSelectTemplate,
     onSelectContest,

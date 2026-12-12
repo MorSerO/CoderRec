@@ -118,7 +118,7 @@ async function initActiveVault(targetDir?: string) {
     await saveGlobalActiveVault(targetDir);
     currentVault = new CoderRecVault(targetDir);
   }
-  await currentVault.ensureInitialized(true);
+  await currentVault.ensureInitialized(false);
   await setupWatcher(currentVault.rootDir);
   const cfg = await currentVault.getConfig();
   await setupCompetitiveCompanionServer(cfg.competitiveCompanionPort || 27121);
@@ -243,6 +243,10 @@ function registerIpcHandlers() {
     markInternalWrite();
     return currentVault.deleteProblem(problemId);
   });
+  ipcMain.handle('problems:fetchStatement', (_e, problemId: string, urlOverride?: string) => {
+    markInternalWrite();
+    return currentVault.refreshProblemStatementFromUrl(problemId, urlOverride);
+  });
   ipcMain.handle(
     'problems:recordReview',
     (_e, problemId: string, rating: 'hard' | 'good' | 'easy') => {
@@ -258,6 +262,10 @@ function registerIpcHandlers() {
 
   // Categories
   ipcMain.handle('categories:tree', () => currentVault.getCategoryTree());
+  ipcMain.handle('categories:initPresets', () => {
+    markInternalWrite();
+    return currentVault.initPresetCategories();
+  });
   ipcMain.handle('categories:create', (_e, categoryPath: string) => {
     markInternalWrite();
     return currentVault.createCategory(categoryPath);
@@ -290,7 +298,7 @@ function registerIpcHandlers() {
     'templates:exportBook',
     async (_e, opts?: { templateIds?: string[]; title?: string; teamName?: string }) => {
       const html = await currentVault.exportTemplateBookHtml(opts);
-      const outPath = path.join(os.tmpdir(), `CoderRec-TRD-${Date.now()}.html`);
+      const outPath = path.join(os.tmpdir(), `CoderRec-Templates-${Date.now()}.html`);
       await fs.writeFile(outPath, html, 'utf8');
       await shell.openPath(outPath);
       return outPath;

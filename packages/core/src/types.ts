@@ -1,13 +1,12 @@
 export type ProblemStatus = 'Todo' | 'Upsolving' | 'AC' | 'Review';
 
 export type OJPlatform =
+  | 'LeetCode'
   | 'Codeforces'
   | 'Luogu'
   | 'AtCoder'
-  | 'Lanqiao'
   | 'NowCoder'
   | 'QOJ'
-  | 'LeetCode'
   | 'HDU'
   | 'AcWing'
   | 'Other';
@@ -135,10 +134,18 @@ export interface ContestProblemItem {
   note?: string;
 }
 
+export type ContestSheetType =
+  | 'Practice'
+  | 'Contest'
+  | 'LeetCode'
+  | 'Codeforces'
+  | 'AtCoder'
+  | 'Custom';
+
 export interface ContestSheet {
   id: string;
   title: string;
-  type: 'XCPC' | 'Lanqiao' | 'Codeforces' | 'AtCoder' | 'Custom';
+  type: ContestSheetType;
   date: string;
   durationMinutes: number;
   problems: ContestProblemItem[];
@@ -151,7 +158,7 @@ export interface ContestSheet {
 export interface UpsertContestInput {
   id?: string;
   title: string;
-  type?: 'XCPC' | 'Lanqiao' | 'Codeforces' | 'AtCoder' | 'Custom';
+  type?: ContestSheetType;
   date?: string;
   durationMinutes?: number;
   problems?: ContestProblemItem[];

@@ -132,11 +132,12 @@ export const ContestWorkspace: React.FC<ContestWorkspaceProps> = ({
                 className="px-2.5 py-1 rounded-md border bg-transparent"
                 style={{ borderColor: 'var(--border-hairline)' }}
               >
-                <option value="XCPC">XCPC (ICPC / CCPC)</option>
-                <option value="Lanqiao">蓝桥杯真题/模拟</option>
+                <option value="Practice">专题练习题单</option>
+                <option value="Contest">限时模拟 / 比赛</option>
+                <option value="LeetCode">LeetCode</option>
                 <option value="Codeforces">Codeforces</option>
                 <option value="AtCoder">AtCoder</option>
-                <option value="Custom">自定义专题训练</option>
+                <option value="Custom">自定义训练计划</option>
               </select>
 
               <input

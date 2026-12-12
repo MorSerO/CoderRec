@@ -11,6 +11,7 @@ import {
   Square,
   X,
   Code2,
+  CircleHelp,
 } from 'lucide-react';
 
 interface TitleBarProps {
@@ -19,10 +20,12 @@ interface TitleBarProps {
   darkMode: boolean;
   sidebarOpen: boolean;
   listPaneOpen: boolean;
+  guideActive?: boolean;
   onToggleDarkMode: () => void;
   onToggleSidebar: () => void;
   onToggleListPane: () => void;
   onOpenCommandPalette: () => void;
+  onOpenGuide: () => void;
   onSwitchVault: () => void;
   onOpenVaultFolder: () => void;
 }
@@ -33,10 +36,12 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   darkMode,
   sidebarOpen,
   listPaneOpen,
+  guideActive,
   onToggleDarkMode,
   onToggleSidebar,
   onToggleListPane,
   onOpenCommandPalette,
+  onOpenGuide,
   onSwitchVault,
   onOpenVaultFolder,
 }) => {
@@ -151,6 +156,20 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             <FolderOpen className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={onOpenGuide}
+          title="操作说明与快捷键指南 (F1)"
+          className={`flex items-center gap-1 px-2 py-1 rounded-md text-[11.5px] font-medium transition-colors ${
+            guideActive
+              ? 'text-[#0071e3] bg-[#0071e3]/12 dark:text-[#409cff]'
+              : 'text-[var(--text-secondary)] hover:bg-black/5 dark:hover:bg-white/10'
+          }`}
+        >
+          <CircleHelp className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">操作说明</span>
+        </button>
 
         <button
           type="button"

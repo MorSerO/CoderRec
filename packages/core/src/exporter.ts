@@ -9,15 +9,15 @@ function escapeHtml(str: string): string {
 }
 
 /**
- * Export selected algorithm templates into a clean, competition-ready printable HTML handbook
- * (XCPC Standard Code Library / TRD format with A4 two-column/clean print CSS and Table of Contents).
+ * Export selected algorithm templates into a clean printable HTML handbook
+ * with A4 two-column/clean print CSS and Table of Contents.
  */
 export function buildPrintableTemplateBookHtml(
   templates: AlgorithmTemplate[],
   options?: { title?: string; teamName?: string }
 ): string {
-  const title = options?.title || 'CoderRec XCPC / 蓝桥杯 算法模板手册 (TRD)';
-  const subtitle = options?.teamName || `生成日期：${new Date().toISOString().slice(0, 10)} · 共 ${templates.length} 份核心板子`;
+  const title = options?.title || 'CoderRec 算法代码模板手册';
+  const subtitle = options?.teamName || `生成日期：${new Date().toISOString().slice(0, 10)} · 共 ${templates.length} 份算法模板`;
 
   const grouped = new Map<string, AlgorithmTemplate[]>();
   for (const tpl of templates) {

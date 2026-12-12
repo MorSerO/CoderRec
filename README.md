@@ -1,27 +1,27 @@
 # CoderRec
 
-**CoderRec** 是一款专为 **XCPC (ICPC / CCPC)**、**蓝桥杯** 及各大 OJ（Codeforces、洛谷、AtCoder、牛客、QOJ 等）备战打造的一体化算法竞赛训练工作台。
+**CoderRec** 是一款通用的一体化**算法学习、刷题复盘与代码模板管理工作台**，适用于日常算法训练、技术面试刷题以及各大主流 OJ（LeetCode、洛谷、Codeforces、AtCoder、牛客、AcWing 等）的体系化沉淀。
 
-它融合了 **Apple 极简桌面 GUI 体验**、**现代双链知识网络（树状分类 + 多级标签 + 双向引用 + 知识图谱）**、**本地 C++/Python/Java 一键样例评测**，以及 **跨平台通用的 MCP Server 与开放式 Agent Skills**，让你既能在清爽优雅的桌面端沉浸刷题复盘，也能随时指挥任何 AI Agent（Claude Code、Cursor、Codex、VS Code Copilot、Windsurf、Cline、Antigravity 等）管理题库、检验代码与诊断薄弱专题。
+它融合了 **Apple 极简桌面 GUI 体验**、**现代双链知识网络（树状分类 + 多级标签 + 双向引用 + 知识图谱）**、**浏览器一键抓取完整题面与本地 C++/Python/Java 样例评测**，以及 **跨平台通用的 MCP Server 与开放式 Agent Skills**，让你既能在清爽优雅的桌面端沉浸刷题复盘，也能随时指挥任何 AI Agent（Claude Code、Cursor、Codex、VS Code Copilot、Windsurf、Cline、Antigravity 等）管理题库、检验代码与诊断薄弱专题。
 
 ---
 
 ## 核心特性
 
 - **题目 · 题解 · 多解代码 · 样例评测一体化**
-  - 分屏联动工作台：左屏阅读/编辑 KaTeX 数学公式题面与复盘题解，右屏基于 CodeMirror 6 编写多版本代码（如 `main.cpp` 正解、`brute.cpp` 暴力对拍、`main.py` 脚本）。
+  - 分屏联动工作台：左屏阅读/编辑 KaTeX 数学公式题面与复盘题解，右屏基于 CodeMirror 6 编写多版本代码（如 `main.cpp` 最优解、`brute.cpp` 暴力对照、`main.py`、`Main.java`）。
   - 内置本地沙盒评测台：直接调用本机 `g++ (-std=c++20 -O2)` / `python` / `javac` 批量跑样例，实时反馈 `AC` / `WA` / `TLE` / `RE` / `CE`、运行耗时与输出对比。
 - **五维分类与双向链接知识网络**
-  - **多级树状目录分类**：内置 XCPC & 蓝桥杯标准专题分类树（动态规划、图论、数据结构、数学与数论、字符串、搜索与计算几何等），支持任意层级扩展。
-  - **多级标签体系**：支持 `#DP/区间DP`、`#套路/二分答案`、`#易错/不开longlong` 等正交标签聚合。
-  - **双向链接 `[[WikiLinks]]` 与反向引用（Backlinks）**：在题解中引用 `[[懒标记线段树]]` 或关联题号，自动双向汇总“用过该板子的所有实战例题”。
+  - **多级树状目录分类**：支持自由构建任意层级的算法分类树（也可在应用内一键生成通用算法空分类骨架），随时移动或删除题目。
+  - **多级标签体系**：支持 `#DP/区间DP`、`#套路/二分答案`、`#易错/边界遗漏` 等正交标签聚合。
+  - **双向链接 `[[WikiLinks]]` 与反向引用（Backlinks）**：在题解中引用 `[[懒标记线段树]]` 或关联题号，自动双向汇总引用该模板的所有例题。
   - **交互式知识关联图谱（Graph View）** 与 **`Ctrl/Cmd + K` 全局命令面板**。
-- **XCPC 算法板子库 & 赛场打印版 TRD 导出**
-  - 沉淀模块化算法模板，一键插入当前代码编辑器，或一键生成带目录与 A4 排版的 **XCPC 赛场打印版算法模板手册（HTML / PDF）**。
-- **赛事补题单 & 间隔重复记忆看板**
-  - 管理区域赛 VP 与蓝桥杯历年真题补题进度，提供近 12 周刷题热力图、`#易错/*` 赛时高频失误警示与每日待复习队列。
-- **Competitive Companion 浏览器一键抓题**
-  - 默认监听本地 `127.0.0.1:27121`，在浏览器题目页点击插件即可自动创建题目并导入全部测试样例与时空限制。
+- **代码模板库 & 可打印手册导出**
+  - 沉淀模块化算法与数据结构代码模板，支持一键插入当前代码编辑器，或一键生成带双栏目录与 A4 排版的 **可打印算法代码模板手册（HTML / PDF）**。
+- **训练题单 & 间隔重复记忆看板**
+  - 管理专题刷题单与限时模拟进度，提供近 12 周刷题热力图、`#易错/*` 高频失误警示与每日待复习队列。
+- **浏览器插件一键导入完整题面与测试样例**
+  - 默认监听本地 `127.0.0.1:27121`（兼容 Competitive Companion 浏览器插件），点击插件即可自动抓取**具体题面正文（含数学公式与输入输出说明）**及全部官方测试样例。
 - **全生态通用 MCP Server + Agent Skills**
   - 遵循标准 Model Context Protocol (Stdio) 与开放 `SKILL.md` 规范，零平台绑定，开箱适配所有主流 AI 编程助手。
 
@@ -36,7 +36,7 @@
 
 ### 2. 安装与启动桌面端
 
-> **Windows 用户直接下载**：可直接前往 [GitHub Releases](https://github.com/MorSerO/CoderRec/releases) 下载打包好的安装包 `CoderRec-Setup-1.0.0.exe` 或免安装便携版 `CoderRec-Portable-1.0.0.exe`。
+> **Windows 用户直接下载**：可直接前往 [GitHub Releases](https://github.com/MorSerO/CoderRec/releases) 下载打包好的安装包 `CoderRec-Setup-1.1.0.exe` 或免安装便携版 `CoderRec-Portable-1.1.0.exe`。
 
 从源码构建与开发：
 
@@ -86,18 +86,18 @@ pnpm setup:agents --target global-skills
 
 | 工具名 | 用途 |
 | :--- | :--- |
-| `coderrec_list_problems` | 多维检索题目（关键词、分类树前缀、多级标签、OJ、状态、待复习） |
+| `coderrec_list_problems` | 多维检索题目（关键词、分类树前缀、多级标签、平台、状态、待复习） |
 | `coderrec_get_problem` | 读取完整题面、题解、多解源码、测试样例与双向链接关系 |
-| `coderrec_upsert_problem` | 创建或更新题目、分类、标签、题面、题解、源码与样例 |
+| `coderrec_upsert_problem` | 创建或更新题目、分类、标签、题面（支持根据 URL 自动抓取正文）、源码与样例 |
 | `coderrec_update_editorial` | 撰写、替换或追加复盘题解 |
 | `coderrec_move_or_delete_problem` | 移动题目分类目录或删除题目 |
 | `coderrec_save_solution` | 新增或更新解法代码（`main.cpp`、`brute.cpp`、`main.py` 等） |
 | `coderrec_run_tests` | 调用本地编译器运行样例评测并返回 `AC/WA/TLE/RE/CE` 与 Diff |
-| `coderrec_manage_categories` | 查看、新建、重命名或删除多级算法分类树 |
+| `coderrec_manage_categories` | 查看、新建、重命名、删除或初始化算法分类目录树 |
 | `coderrec_get_knowledge_graph` | 获取多级标签树与双向链接知识图谱节点/边 |
-| `coderrec_list_templates` | 检索 XCPC / 蓝桥杯算法板子库 |
-| `coderrec_upsert_template` | 创建或更新可复用算法板子 |
-| `coderrec_manage_contest` | 管理 VP / 历年真题补题追踪单 |
+| `coderrec_list_templates` | 检索算法与数据结构代码模板库 |
+| `coderrec_upsert_template` | 创建或更新可复用代码模板 |
+| `coderrec_manage_contest` | 管理专题刷题单与模拟训练记录 |
 | `coderrec_get_review_and_stats` | 获取今日待复习队列、专题掌握度、热力图与 `#易错/*` 统计 |
 | `coderrec_record_review` | 记录间隔重复复习反馈并调度下次复习时间 |
 
@@ -108,13 +108,13 @@ pnpm setup:agents --target global-skills
 ```text
 CoderRec/
 ├── packages/
-│   ├── core/          # @coderrec/core: 数据工作区、分类树、双链图谱、本地评测与板子册导出引擎
+│   ├── core/          # @coderrec/core: 数据工作区、分类树、双链图谱、题面抓取、本地评测与手册导出引擎
 │   └── mcp/           # @coderrec/mcp: 标准 Stdio MCP Server (单文件零外部依赖打包)
 ├── apps/
 │   └── desktop/       # @coderrec/desktop: Apple 风格 Electron + React + Tailwind + CodeMirror 6 桌面端
 ├── skills/            # 跨平台开放规范 Agent Skills (coderrec-manager / coderrec-coach)
 ├── integrations/      # 各主流 AI 客户端 MCP & Skills 接入指南
-└── scripts/           # 多 Agent 自动接入脚本与端到端自动化测试套件
+└── scripts/           # 多 Agent 自动接入脚本、图标生成与端到端自动化测试套件
 ```
 
 ## License

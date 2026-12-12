@@ -50,6 +50,10 @@ export interface CoderRecDesktopAPI {
   saveTestCases: (problemId: string, cases: TestCase[]) => Promise<ProblemDetail>;
   moveProblem: (problemId: string, targetCategory: string) => Promise<ProblemDetail>;
   deleteProblem: (problemId: string) => Promise<boolean>;
+  fetchProblemStatement: (
+    problemId: string,
+    urlOverride?: string
+  ) => Promise<{ problem: ProblemDetail; fetchedSuccess: boolean }>;
   recordReview: (problemId: string, rating: 'hard' | 'good' | 'easy') => Promise<ProblemDetail>;
   runTests: (
     problemId: string,
@@ -57,6 +61,7 @@ export interface CoderRecDesktopAPI {
   ) => Promise<JudgeRunSummary>;
 
   getCategoryTree: () => Promise<CategoryNode[]>;
+  initPresetCategories: () => Promise<string[]>;
   createCategory: (categoryPath: string) => Promise<string>;
   renameCategory: (oldPath: string, newPath: string) => Promise<string>;
   deleteCategory: (categoryPath: string, force?: boolean) => Promise<boolean>;

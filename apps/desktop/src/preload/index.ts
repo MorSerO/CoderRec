@@ -38,6 +38,8 @@ const coderrecApi = {
   moveProblem: (problemId: string, targetCategory: string) =>
     ipcRenderer.invoke('problems:move', problemId, targetCategory),
   deleteProblem: (problemId: string) => ipcRenderer.invoke('problems:delete', problemId),
+  fetchProblemStatement: (problemId: string, urlOverride?: string) =>
+    ipcRenderer.invoke('problems:fetchStatement', problemId, urlOverride),
   recordReview: (problemId: string, rating: 'hard' | 'good' | 'easy') =>
     ipcRenderer.invoke('problems:recordReview', problemId, rating),
   runTests: (problemId: string, options?: { filename?: string; codeOverride?: string }) =>
@@ -45,6 +47,7 @@ const coderrecApi = {
 
   // Categories
   getCategoryTree: () => ipcRenderer.invoke('categories:tree'),
+  initPresetCategories: () => ipcRenderer.invoke('categories:initPresets'),
   createCategory: (categoryPath: string) => ipcRenderer.invoke('categories:create', categoryPath),
   renameCategory: (oldPath: string, newPath: string) =>
     ipcRenderer.invoke('categories:rename', oldPath, newPath),

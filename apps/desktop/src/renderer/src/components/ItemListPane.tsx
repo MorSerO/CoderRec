@@ -1,6 +1,6 @@
 import React from 'react';
 import type { AlgorithmTemplate, ProblemMeta, ProblemStatus } from '@coderrec/core';
-import { Search, Plus, Star, BookMarked } from 'lucide-react';
+import { Search, Plus, Star, BookMarked, Trash2 } from 'lucide-react';
 
 interface ItemListPaneProps {
   mode: 'problems' | 'templates';
@@ -15,14 +15,16 @@ interface ItemListPaneProps {
   onChangeStatusFilter: (s: ProblemStatus | 'All') => void;
   onSelectProblem: (id: string) => void;
   onSelectTemplate: (id: string) => void;
+  onDeleteProblem: (id: string) => Promise<void>;
+  onDeleteTemplate: (id: string) => Promise<void>;
   onCreateNew: () => void;
 }
 
 const STATUS_DOT: Record<ProblemStatus, { color: string; label: string }> = {
   AC: { color: 'bg-emerald-500', label: '已AC' },
-  Upsolving: { color: 'bg-blue-500', label: '补题中' },
+  Upsolving: { color: 'bg-blue-500', label: '进行中' },
   Review: { color: 'bg-amber-500', label: '待复习' },
-  Todo: { color: 'bg-zinc-400', label: '待补题' },
+  Todo: { color: 'bg-zinc-400', label: '待做' },
 };
 
 export const ItemListPane: React.FC<ItemListPaneProps> = ({
@@ -38,8 +40,12 @@ export const ItemListPane: React.FC<ItemListPaneProps> = ({
   onChangeStatusFilter,
   onSelectProblem,
   onSelectTemplate,
+  onDeleteProblem,
+  onDeleteTemplate,
   onCreateNew,
 }) => {
+  const [confirmDeleteId, setConfirmDeleteId] = React.useState<string | null>(null);
+
   return (
     <section
       className="w-72 shrink-0 h-full flex flex-col border-r overflow-hidden"
@@ -55,7 +61,7 @@ export const ItemListPane: React.FC<ItemListPaneProps> = ({
           <button
             type="button"
             onClick={onCreateNew}
-            title={mode === 'templates' ? '新建算法板子' : '新建题目'}
+            title={mode === 'templates' ? '新建算法模板' : '新建题目'}
             className="p-1 rounded-md text-[#0071e3] dark:text-[#409cff] hover:bg-[#0071e3]/10 transition-colors"
           >
             <Plus className="w-4 h-4" />
@@ -68,7 +74,7 @@ export const ItemListPane: React.FC<ItemListPaneProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => onChangeSearch(e.target.value)}
-            placeholder={mode === 'templates' ? '筛选算法板子...' : '筛选题号、标题、标签...'}
+            placeholder={mode === 'templates' ? '筛选算法模板...' : '筛选题号、标题、标签...'}
             className="w-full pl-8 pr-2.5 py-1.5 rounded-lg text-[12.5px] border focus:outline-none focus:border-[#0071e3]"
             style={{
               backgroundColor: 'var(--bg-elevated)',
@@ -83,7 +89,7 @@ export const ItemListPane: React.FC<ItemListPaneProps> = ({
             {(
               [
                 ['All', '全部'],
-                ['Upsolving', '补题'],
+                ['Upsolving', '进行中'],
                 ['AC', '已AC'],
                 ['Review', '复习'],
               ] as const
@@ -123,11 +129,13 @@ export const ItemListPane: React.FC<ItemListPaneProps> = ({
             problems.map((prob) => {
               const selected = prob.id === selectedProblemId;
               const st = STATUS_DOT[prob.status] || STATUS_DOT.Todo;
+              const isConfirming = confirmDeleteId === `prob:${prob.id}`;
+
               return (
                 <div
                   key={prob.id}
                   onClick={() => onSelectProblem(prob.id)}
-                  className={`p-2.5 rounded-xl cursor-pointer transition-all border ${
+                  className={`group p-2.5 rounded-xl cursor-pointer transition-all border ${
                     selected
                       ? 'bg-[#0071e3]/10 dark:bg-[#0a84ff]/18 border-[#0071e3]/35 shadow-xs'
                       : 'border-transparent hover:bg-black/[0.035] dark:hover:bg-white/[0.04]'
@@ -143,12 +151,54 @@ export const ItemListPane: React.FC<ItemListPaneProps> = ({
                         {prob.id}
                       </span>
                     </div>
-                    {prob.difficulty && (
-                      <span className="px-1.5 py-0.2 rounded text-[10.5px] bg-black/[0.05] dark:bg-white/[0.08] text-[var(--text-secondary)] shrink-0">
-                        {prob.difficulty}
-                      </span>
-                    )}
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {prob.difficulty && (
+                        <span className="px-1.5 py-0.2 rounded text-[10.5px] bg-black/[0.05] dark:bg-white/[0.08] text-[var(--text-secondary)]">
+                          {prob.difficulty}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        title="删除题目"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmDeleteId(isConfirming ? null : `prob:${prob.id}`);
+                        }}
+                        className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-[var(--text-tertiary)] hover:text-red-500 hover:bg-red-500/10 transition-all"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
                   </div>
+
+                  {isConfirming && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="my-1.5 px-2 py-1.5 rounded-lg bg-red-500/10 border border-red-500/25 flex items-center justify-between text-[11.5px]"
+                    >
+                      <span className="text-red-600 dark:text-red-300 font-medium">确认删除此题？</span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setConfirmDeleteId(null);
+                            await onDeleteProblem(prob.id);
+                          }}
+                          className="px-2 py-0.5 rounded bg-red-500 text-white font-medium hover:bg-red-600"
+                        >
+                          删除
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-1.5 py-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10"
+                        >
+                          取消
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="text-[13.5px] font-medium leading-snug line-clamp-1 mb-1.5">
                     {prob.title}
@@ -190,11 +240,12 @@ export const ItemListPane: React.FC<ItemListPaneProps> = ({
         ) : (
           templates.map((tpl) => {
             const selected = tpl.id === selectedTemplateId;
+            const isConfirming = confirmDeleteId === `tpl:${tpl.id}`;
             return (
               <div
                 key={tpl.id}
                 onClick={() => onSelectTemplate(tpl.id)}
-                className={`p-2.5 rounded-xl cursor-pointer transition-all border ${
+                className={`group p-2.5 rounded-xl cursor-pointer transition-all border ${
                   selected
                     ? 'bg-[#0071e3]/10 dark:bg-[#0a84ff]/18 border-[#0071e3]/35 shadow-xs'
                     : 'border-transparent hover:bg-black/[0.035] dark:hover:bg-white/[0.04]'
@@ -205,10 +256,52 @@ export const ItemListPane: React.FC<ItemListPaneProps> = ({
                     <BookMarked className="w-3 h-3" />
                     <span>{tpl.category}</span>
                   </span>
-                  <span className="text-[10.5px] font-mono text-[var(--text-tertiary)]">
-                    {tpl.language.toUpperCase()}
-                  </span>
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10.5px] font-mono text-[var(--text-tertiary)]">
+                      {tpl.language.toUpperCase()}
+                    </span>
+                    <button
+                      type="button"
+                      title="删除模板"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmDeleteId(isConfirming ? null : `tpl:${tpl.id}`);
+                      }}
+                      className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-[var(--text-tertiary)] hover:text-red-500 hover:bg-red-500/10 transition-all"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
                 </div>
+
+                {isConfirming && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="my-1.5 px-2 py-1.5 rounded-lg bg-red-500/10 border border-red-500/25 flex items-center justify-between text-[11.5px]"
+                  >
+                    <span className="text-red-600 dark:text-red-300 font-medium">确认删除模板？</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setConfirmDeleteId(null);
+                          await onDeleteTemplate(tpl.id);
+                        }}
+                        className="px-2 py-0.5 rounded bg-red-500 text-white font-medium hover:bg-red-600"
+                      >
+                        删除
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-1.5 py-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="text-[13.5px] font-medium leading-snug mb-1">{tpl.title}</div>
                 {tpl.complexity && (
                   <div className="text-[11px] font-mono text-[var(--text-secondary)] truncate">
