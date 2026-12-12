@@ -63,7 +63,7 @@ export const UserGuideView: React.FC<UserGuideViewProps> = ({
   };
 
   const agentPrompts = [
-    '帮我把这道题整理进 CoderRec，自动归入合适的算法分类目录，补全 KaTeX 题面、测试样例与复盘题解，并调用本地评测验证我的代码能够 AC。',
+    '帮我把这道题整理进 CoderRec，自动归入合适的算法分类目录，补全 KaTeX 题面与测试样例，并将验证通过的正解（Std）附在题解代码块中。',
     '查看我目前在 CoderRec 中的刷题统计、今日待复习题目与 #易错/* 标签，帮我诊断薄弱专题并制定本周练习计划。',
     '帮我把这段数据结构代码封装为模块化模板，存入 CoderRec 的算法模板库并注明时间复杂度与使用注意事项。',
   ];
@@ -241,10 +241,10 @@ export const UserGuideView: React.FC<UserGuideViewProps> = ({
             >
               <h3 className="text-[14.5px] font-semibold flex items-center gap-2">
                 <Play className="w-4 h-4 text-emerald-500" />
-                <span>多版本代码管理与本地评测器</span>
+                <span>题解归档正解 vs 代码评测练习工作台</span>
               </h3>
               <ul className="text-[12.5px] text-[var(--text-secondary)] space-y-1.5 leading-relaxed list-disc pl-4">
-                <li>在代码区顶部点击 <code>+</code> 可为同一道题保存多份源码：例如 <code>main.cpp</code>（最优解）、<code>brute.cpp</code>（暴力对照 / 对拍验证）、<code>main.py</code> 或 <code>Main.java</code>。</li>
+                <li><strong>职责分离设计</strong>：参考正解（<code>Std</code>）统一记录在左侧<strong>题解</strong>的 Markdown 代码块中永久归档；右侧<strong>代码评测工作台</strong>专供你自己动手敲代码练习与本地评测，不用于存储归档正解。</li>
                 <li>底部「本地样例测试台」支持多组输入输出，点击<strong>运行评测</strong>自动调用本机 <code>g++ (-std=c++20 -O2)</code> / <code>python</code> / <code>javac</code> 并返回 <code>AC / WA / TLE / RE / CE</code> 与耗时。</li>
                 <li>如需自定义编译参数，可编辑工作区目录下的 <code>.coderrec/config.json</code>。</li>
               </ul>

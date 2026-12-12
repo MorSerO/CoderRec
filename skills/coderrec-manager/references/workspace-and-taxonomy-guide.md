@@ -10,12 +10,10 @@
 - `字符串`: `KMP与字符串哈希`, `字典树Trie`, `AC自动机`
 - `搜索与计算几何`: `DFS与回溯`, `BFS与最短步数`, `计算几何基础`
 
-## 2. Solution File Naming Conventions
+## 2. Reference Solution (`Std`) vs. Code & Judge Workbench
 
-- `main.cpp` — Primary C++ optimal solution (`g++ -std=c++20 -O2`)
-- `brute.cpp` — Brute-force / reference verification solution
-- `main.py` — Python solution or verification script
-- `Main.java` — Java solution
+- **Editorial (`editorial.md`)**: The permanent home for problem analysis AND reference `std` code (`## 参考代码 (Std)` with fenced ` ```cpp ` / ` ```python ` / ` ```java ` code blocks). Whenever the user supplies a `std` solution or asks the model to write `std`, put it inside `editorial.md`.
+- **Code & Judge Workbench (`solutions/`)**: Strictly a temporary practice editor and local test runner for the user to hand-code and test solutions themselves. Do NOT use `solutions/` to archive `std` code. When testing `std` via `coderrec_run_tests`, always use `codeOverride` so `solutions/` remains untouched.
 
 ## 3. Bidirectional Linking (`[[WikiLinks]]`)
 

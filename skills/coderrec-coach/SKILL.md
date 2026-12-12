@@ -27,6 +27,7 @@ Guide the user's algorithm learning and problem-solving practice systematically 
    - **Mistake Pattern Elimination**: Summarize top `#易错/*` tags into a pre-submit checklist tailored to the user's recurring bugs.
    - **Template Consolidation**: Check whether frequently solved problem patterns have clean, modular code templates saved in `Templates/`.
 
-3. **Interactive Spaced-Repetition Review Loop**
-   - When walking the user through `dueReviewProblems`, ask them to recall the core invariant / state transition / time complexity first before revealing the stored `editorial`.
+3. **Interactive Spaced-Repetition Review Loop & Workbench Rule**
+   - When walking the user through `dueReviewProblems`, ask them to recall the core invariant / state transition / time complexity first before revealing the stored `editorial` (which holds both the analysis and any archived `std` reference code).
+   - Encourage the user to re-implement their solution from scratch in the **Code & Judge Workbench** (which is strictly for hands-on practice and testing, never for archiving `std`). If they ask you to add or update a `std` reference implementation, verify it via `coderrec_run_tests` (`codeOverride`) and embed it inside `editorial` (`## 参考代码 (Std)`), never into `solutions/`.
    - After they recall or re-implement the solution, call `coderrec_record_review` with `"hard"`, `"good"`, or `"easy"` to update their review schedule.

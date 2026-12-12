@@ -8,9 +8,9 @@
 
 ## 核心特性
 
-- **题目 · 题解 · 多解代码 · 样例评测一体化**
-  - 分屏联动工作台：左屏阅读/编辑 KaTeX 数学公式题面与复盘题解，右屏基于 CodeMirror 6 编写多版本代码（如 `main.cpp` 最优解、`brute.cpp` 暴力对照、`main.py`、`Main.java`）。
-  - 内置本地沙盒评测台：直接调用本机 `g++ (-std=c++20 -O2)` / `python` / `javac` 批量跑样例，实时反馈 `AC` / `WA` / `TLE` / `RE` / `CE`、运行耗时与输出对比。
+- **题目 · 题解（含参考正解 Std） · 代码练习评测台一体化**
+  - **清晰的职责分离**：左屏阅读/编辑 KaTeX 数学公式题面与复盘题解（参考正解 `Std` 代码统一沉淀在题解代码块中永久归档）；右屏基于 CodeMirror 6 提供纯净的个人代码练习与对拍草稿工作台。
+  - **内置本地沙盒评测台**：直接调用本机 `g++ (-std=c++20 -O2)` / `python` / `javac` 批量跑样例，实时反馈 `AC` / `WA` / `TLE` / `RE` / `CE`、运行耗时与输出对比。
 - **五维分类与双向链接知识网络**
   - **多级树状目录分类**：支持自由构建任意层级的算法分类树（也可在应用内一键生成通用算法空分类骨架），随时移动或删除题目。
   - **多级标签体系**：支持 `#DP/区间DP`、`#套路/二分答案`、`#易错/边界遗漏` 等正交标签聚合。
@@ -88,11 +88,11 @@ pnpm setup:agents --target global-skills
 | :--- | :--- |
 | `coderrec_list_problems` | 多维检索题目（关键词、分类树前缀、多级标签、平台、状态、待复习） |
 | `coderrec_get_problem` | 读取完整题面、题解、多解源码、测试样例与双向链接关系 |
-| `coderrec_upsert_problem` | 创建或更新题目、分类、标签、题面（支持根据 URL 自动抓取正文）、源码与样例 |
-| `coderrec_update_editorial` | 撰写、替换或追加复盘题解 |
+| `coderrec_upsert_problem` | 创建或更新题目、分类、标签、题面（支持根据 URL 自动抓取正文）、题解（含 `Std` 正解）与样例 |
+| `coderrec_update_editorial` | 撰写、替换或追加复盘题解（包含参考正解 `Std` 代码块与双链引用） |
 | `coderrec_move_or_delete_problem` | 移动题目分类目录或删除题目 |
-| `coderrec_save_solution` | 新增或更新解法代码（`main.cpp`、`brute.cpp`、`main.py` 等） |
-| `coderrec_run_tests` | 调用本地编译器运行样例评测并返回 `AC/WA/TLE/RE/CE` 与 Diff |
+| `coderrec_save_solution` | 仅在用户要求更新练习工作台临时草稿时修改工作台代码（不用于记录正解） |
+| `coderrec_run_tests` | 调用本地编译器运行样例评测（支持通过 `codeOverride` 无痕验证 `Std` 代码并返回 `AC/WA/TLE/RE/CE`） |
 | `coderrec_manage_categories` | 查看、新建、重命名、删除或初始化算法分类目录树 |
 | `coderrec_get_knowledge_graph` | 获取多级标签树与双向链接知识图谱节点/边 |
 | `coderrec_list_templates` | 检索算法与数据结构代码模板库 |

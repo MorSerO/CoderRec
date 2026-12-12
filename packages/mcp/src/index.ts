@@ -61,7 +61,7 @@ function errorText(err: unknown) {
 
 const server = new McpServer({
   name: 'coderrec',
-  version: '1.1.0',
+  version: '1.1.1',
 });
 
 // ============================================================================
@@ -116,7 +116,7 @@ server.tool(
 
 server.tool(
   'coderrec_upsert_problem',
-  'Create a new problem or update an existing problem in the CoderRec workspace (metadata, category folder, tags, problem statement, editorial, solutions, and sample test cases).',
+  'Create or update a problem in the CoderRec workspace (metadata, category folder, tags, problem statement, editorial, and sample test cases). RULE: Whenever the user provides a reference solution (正解/std) or asks you to write a reference solution (正解/std), you MUST embed the std code as a Markdown fenced code block inside `editorial` (e.g. under "## 参考代码 (Std)"), NEVER in `solutions`! The Code & Judge Workbench (`solutions`) is strictly reserved for the user to practice writing code and run tests themselves.',
   {
     id: z.string().optional().describe('Optional explicit ID like "CF-1999E" or "LG-P1880". Auto-generated from oj + problemCode if omitted.'),
     problemCode: z.string().optional().describe('OJ problem number, e.g. "P1880", "1999E", "LC-300"'),
@@ -132,7 +132,7 @@ server.tool(
     timeLimitMs: z.number().optional().describe('Time limit in milliseconds (default 1000)'),
     memoryLimitMb: z.number().optional().describe('Memory limit in MB (default 256)'),
     statement: z.string().optional().describe('Problem statement in Markdown (supports KaTeX $...$ math)'),
-    editorial: z.string().optional().describe('Solution editorial & post-mortem notes in Markdown (supports [[WikiLinks]] & #tags)'),
+    editorial: z.string().optional().describe('Solution editorial & post-mortem notes in Markdown (supports [[WikiLinks]] & #tags). MUST include any reference/std code as a fenced code block (e.g. "## 参考代码 (Std)")!'),
     testCases: z
       .array(
         z.object({
@@ -147,12 +147,12 @@ server.tool(
     solutions: z
       .array(
         z.object({
-          filename: z.string().describe('Filename like "main.cpp", "brute.cpp", "main.py", "Main.java"'),
-          content: z.string().describe('Full source code'),
+          filename: z.string().describe('Scratchpad filename like "main.cpp" or "main.py"'),
+          content: z.string().describe('User scratchpad code ONLY (do NOT store reference/std code here)'),
         })
       )
       .optional()
-      .describe('Code solution files to save under solutions/'),
+      .describe('User practice workbench scratchpad ONLY. Omit this field when archiving problems or writing std solutions — put std reference code inside `editorial` instead!'),
   },
   async (args) => {
     try {
@@ -179,10 +179,10 @@ server.tool(
 
 server.tool(
   'coderrec_update_editorial',
-  'Write, replace, or append to a problem editorial (key insight, complexity analysis, contest pitfalls, and [[Algorithm Template]] wiki-links).',
+  'Write, replace, or append to a problem editorial (key insight, complexity analysis, pitfalls, [[Algorithm Template]] wiki-links, and "## 参考代码 (Std)" fenced code block whenever the user provides or asks you to write a reference/std solution).',
   {
     problemId: z.string().describe('Target Problem ID'),
-    editorial: z.string().describe('Markdown content to write or append'),
+    editorial: z.string().describe('Markdown content to write or append (include std reference code here in a fenced code block, NOT in solutions/)'),
     mode: z.enum(['replace', 'append']).optional().default('replace').describe('Replace entire editorial or append to the end'),
   },
   async ({ problemId, editorial, mode }) => {
@@ -233,23 +233,23 @@ server.tool(
 );
 
 // ============================================================================
-// 2. Code Solutions & Local Judge Verification
+// 2. Live Coding Scratchpad & Local Judge Verification
 // ============================================================================
 
 server.tool(
   'coderrec_save_solution',
-  'Save or update a source code file (e.g. main.cpp, brute.cpp, main.py, Main.java) for a problem.',
+  'Update the temporary coding & testing workbench scratchpad ONLY when the user explicitly asks to modify their live practice scratchpad. NEVER use this tool to record or archive reference/std solutions — reference/std code MUST always be embedded inside the problem editorial via `coderrec_update_editorial` or `coderrec_upsert_problem` (`editorial` field).',
   {
     problemId: z.string().describe('Target Problem ID'),
-    filename: z.string().describe('Solution filename such as "main.cpp", "brute.cpp", or "main.py"'),
-    content: z.string().describe('Complete source code'),
+    filename: z.string().describe('Scratchpad filename such as "main.cpp" or "main.py"'),
+    content: z.string().describe('User practice scratchpad source code (NOT for archiving std solutions)'),
   },
   async ({ problemId, filename, content }) => {
     try {
       await vault.ensureInitialized();
       const updated = await vault.saveSolution(problemId, filename, content);
       return jsonText({
-        message: `Saved solution "${filename}" for ${updated.id}.`,
+        message: `Updated workbench scratchpad "${filename}" for ${updated.id}.`,
         solutions: updated.solutions.map((s) => ({ filename: s.filename, language: s.language })),
       });
     } catch (err) {
@@ -260,11 +260,11 @@ server.tool(
 
 server.tool(
   'coderrec_run_tests',
-  'Compile and execute a problem solution locally (g++ C++20 / Python / Java) against its stored sample test cases, returning AC/WA/TLE/RE/CE verdicts, runtime in ms, and output diffs.',
+  'Compile and execute code locally (g++ C++20 / Python / Java) against stored sample test cases, returning AC/WA/TLE/RE/CE verdicts, runtime in ms, and output diffs. TIP: When verifying a reference/std solution before embedding it in `editorial`, pass `codeOverride` (with `filename` e.g. "std.cpp" or "std.py" for language detection) so you verify AC in an ephemeral sandbox without touching the user\'s coding workbench!',
   {
     problemId: z.string().describe('Target Problem ID'),
-    filename: z.string().optional().describe('Solution filename to test (defaults to main.cpp / first solution)'),
-    codeOverride: z.string().optional().describe('Optional unsaved code string to test before saving'),
+    filename: z.string().optional().describe('Filename used for language detection (e.g. "std.cpp", "std.py", "Main.java") or existing workbench file'),
+    codeOverride: z.string().optional().describe('Ephemeral code string (e.g. std code) to compile & test directly without saving to the user workbench'),
   },
   async ({ problemId, filename, codeOverride }) => {
     try {
@@ -562,7 +562,7 @@ server.prompt(
         role: 'user',
         content: {
           type: 'text',
-          text: `请帮我将以下题目整理并归档进 CoderRec 题库：\n\n${problemInfo}\n\n请先调用 coderrec_manage_categories 与 coderrec_list_templates 查看我现有的分类目录树和算法模板库，然后将题目归入最合适的分类，补全规范 KaTeX 题面、测试样例、带 [[双链]] 与 #易错/* 标签的复盘题解，并用 coderrec_run_tests 验证代码通过样例。`,
+          text: `请帮我将以下题目整理并归档进 CoderRec 题库：\n\n${problemInfo}\n\n请先调用 coderrec_manage_categories 与 coderrec_list_templates 查看现有的分类目录树和算法模板库，将题目归入最合适的分类，补全规范 KaTeX 题面、测试样例，以及带 [[双链]]、#易错/* 标签和「## 参考代码 (Std)」代码块的完整题解（注意：正解 std 必须附在题解 editorial 中，用 coderrec_run_tests 的 codeOverride 临时验证样例通过即可，不要写入代码评测工作台 solutions/）。`,
         },
       },
     ],

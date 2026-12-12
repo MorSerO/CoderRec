@@ -1,7 +1,7 @@
 ---
 name: coderrec-manager
 description: >-
-  Manage algorithm and data-structure problems, editorials, multi-language code solutions,
+  Manage algorithm and data-structure problems, editorials (with embedded reference/std code),
   local sample testing, taxonomy categories, bidirectional [[WikiLinks]], and
   reusable code templates in CoderRec. Activate this skill whenever the user wants
   to add, organize, classify, solve, test, delete, or document programming and algorithm
@@ -12,6 +12,16 @@ description: >-
 # CoderRec Problem & Template Manager
 
 Use the `coderrec` MCP server tools (`coderrec_*`) to keep the user's algorithm and programming knowledge base clean, structured, verified, and richly interconnected.
+
+## Mandatory Separation Rule: Reference Code (`std`) vs. Code & Judge Workbench
+
+1. **Always Attach `std` Reference Code Inside the Editorial (`editorial`)**
+   - Whenever the user provides a reference/optimal solution (**正解 / std**) OR asks you to write a reference solution (**正解 / std**), you **MUST** embed the complete `std` code directly inside the problem's **Editorial (`editorial`)** as a fenced Markdown code block (for example under `## 参考代码 (Std)`).
+2. **Never Use the Code & Judge Workbench (`solutions/`) to Record Code**
+   - The Code & Judge Workbench (`solutions/main.cpp`, etc.) exists **solely for the user to write practice code themselves and run local judge tests** — it is **NOT** used to archive or record solution code.
+   - **Do NOT** call `coderrec_save_solution` and **do NOT** pass `solutions` in `coderrec_upsert_problem` to store `std` reference code. Leave the workbench untouched as a clean coding scratchpad for the user!
+3. **Verify `std` Ephemerally via `codeOverride`**
+   - To compile and test `std` code against the problem's stored sample cases without writing to `solutions/`, call `coderrec_run_tests` passing `codeOverride: "<std code>"` and `filename: "std.cpp"` (or `"std.py"` / `"Main.java"` for language detection). Once verified `AC`, embed that verified `std` block into `editorial`.
 
 ## Standard Workflow for Adding or Documenting a Problem
 
@@ -29,16 +39,16 @@ Use the `coderrec` MCP server tools (`coderrec_*`) to keep the user's algorithm 
    - See [workspace-and-taxonomy-guide.md](./references/workspace-and-taxonomy-guide.md) for detailed formatting conventions.
 
 3. **Format Statement & Editorial Cleanly**
-   - If `url` is provided without `statement`, CoderRec can automatically fetch the concrete problem statement from supported OJ pages; or pass clean Markdown with KaTeX math (`$...$` inline and `$$...$$` display) for variables, constraints ($1 \le n \le 2 \times 10^5$), and recurrences.
+   - If `url` is provided without `statement`, CoderRec automatically fetches the concrete problem statement from supported OJ pages; or pass clean Markdown with KaTeX math (`$...$` inline and `$$...$$` display) for variables, constraints ($1 \le n \le 2 \times 10^5$), and recurrences.
    - Structure `editorial` into:
      - `## 核心思路` (Key Insight & Derivation, with `[[模板ID]]` or `[[关联题ID]]` bidirectional links)
      - `## 复杂度分析` (Time & Space complexity)
      - `## 踩坑与复盘记录` (Mistakes, edge cases, inline `#易错/...` tags)
+     - `## 参考代码 (Std)` (Fenced code block ` ```cpp ... ``` ` containing the user-provided or model-written verified `std` reference solution!)
 
-4. **Verify Code Locally Before Marking `AC`**
-   - Save the solution via `coderrec_upsert_problem` or `coderrec_save_solution` (`main.cpp`, `brute.cpp`, `main.py`, `Main.java`).
-   - Always run `coderrec_run_tests` when sample test cases are available to verify `overallVerdict === "AC"`.
-   - If `CE`, `WA`, `TLE`, or `RE` occurs, inspect `compileError` or `actualOutput` vs `expectedOutput`, fix the bug, and re-verify before setting `status: "AC"`.
+4. **Verify `std` Locally Before Finalizing**
+   - When sample test cases exist and `std` code is provided or generated, run `coderrec_run_tests` with `codeOverride` (e.g. `filename: "std.cpp"`, `codeOverride: "..."`) to confirm `overallVerdict === "AC"` without modifying the user's workbench scratchpad.
+   - If `CE`, `WA`, `TLE`, or `RE` occurs, inspect `compileError` or `actualOutput` vs `expectedOutput`, fix the bug, re-verify via `codeOverride`, and then write the verified `std` into `editorial` via `coderrec_update_editorial` or `coderrec_upsert_problem`.
 
 ## Maintaining Algorithm Code Templates
 
