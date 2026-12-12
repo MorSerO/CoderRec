@@ -10,6 +10,7 @@ import {
   SunMoon,
   FolderOpen,
   BookOpen,
+  RefreshCw,
 } from 'lucide-react';
 
 interface CommandPaletteProps {
@@ -27,6 +28,7 @@ interface CommandPaletteProps {
   onToggleTheme: () => void;
   onSwitchVault: () => void;
   onOpenGuide: () => void;
+  onSyncVault: () => void;
 }
 
 interface PaletteEntry {
@@ -52,6 +54,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onToggleTheme,
   onSwitchVault,
   onOpenGuide,
+  onSyncVault,
 }) => {
   const [query, setQuery] = React.useState('');
   const [activeIndex, setActiveIndex] = React.useState(0);
@@ -67,6 +70,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     const q = query.trim().toLowerCase();
 
     const quickCommands: PaletteEntry[] = [
+      {
+        id: 'cmd:sync-vault',
+        label: '同步刷新工作区外部更改',
+        subtitle: '数据同步 · 立即拉取外部 AI 模型或编辑器写入的最新文档 (F5 / Ctrl+R)',
+        icon: <RefreshCw className="w-4 h-4 text-emerald-500" />,
+        action: onSyncVault,
+      },
       {
         id: 'cmd:open-guide',
         label: '查看 CoderRec 操作说明与快捷键指南',
@@ -154,6 +164,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onToggleTheme,
     onSwitchVault,
     onOpenGuide,
+    onSyncVault,
     onSelectProblem,
     onSelectTemplate,
     onSelectContest,

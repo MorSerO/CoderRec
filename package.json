@@ -1,6 +1,6 @@
 {
   "name": "coderrec-monorepo",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": true,
   "description": "CoderRec - Universal Apple-style algorithm & programming workspace with knowledge graph, local judge, MCP server, and Agent Skills",
   "scripts": {
@@ -11,7 +11,8 @@
     "start": "pnpm --filter @coderrec/desktop preview",
     "dist:win": "pnpm --filter @coderrec/core build && pnpm --filter @coderrec/desktop dist:win",
     "setup:agents": "node scripts/setup-agents.mjs",
-    "test": "node scripts/verify-all.mjs"
+    "test": "node scripts/verify-all.mjs",
+    "test:desktop": "pnpm --filter @coderrec/desktop exec electron ../../scripts/verify-desktop.cjs"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",

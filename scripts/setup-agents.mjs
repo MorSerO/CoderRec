@@ -122,7 +122,7 @@ async function installAntigravityPlugin() {
   const pluginManifest = {
     name: 'coderrec',
     displayName: 'CoderRec',
-    version: '1.1.1',
+    version: '1.1.2',
     description: 'Universal algorithm & programming workspace: manage problems, editorials, code templates, reviews, and run local C++/Python/Java sample tests.',
     logo: 'assets/logo.svg',
     suggestedPrompts: [

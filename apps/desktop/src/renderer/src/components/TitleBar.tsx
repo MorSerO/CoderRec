@@ -12,6 +12,7 @@ import {
   X,
   Code2,
   CircleHelp,
+  RefreshCw,
 } from 'lucide-react';
 
 interface TitleBarProps {
@@ -21,11 +22,13 @@ interface TitleBarProps {
   sidebarOpen: boolean;
   listPaneOpen: boolean;
   guideActive?: boolean;
+  syncing?: boolean;
   onToggleDarkMode: () => void;
   onToggleSidebar: () => void;
   onToggleListPane: () => void;
   onOpenCommandPalette: () => void;
   onOpenGuide: () => void;
+  onSyncVault: () => void;
   onSwitchVault: () => void;
   onOpenVaultFolder: () => void;
 }
@@ -37,11 +40,13 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   sidebarOpen,
   listPaneOpen,
   guideActive,
+  syncing,
   onToggleDarkMode,
   onToggleSidebar,
   onToggleListPane,
   onOpenCommandPalette,
   onOpenGuide,
+  onSyncVault,
   onSwitchVault,
   onOpenVaultFolder,
 }) => {
@@ -136,6 +141,19 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           />
           <span>{companionPort ? `抓题 :${companionPort}` : '抓题离线'}</span>
         </div>
+
+        <button
+          type="button"
+          onClick={onSyncVault}
+          aria-busy={syncing}
+          aria-label="同步"
+          title="从磁盘同步外部模型或编辑器的最新修改 (F5 / Ctrl+R)"
+          className="flex items-center gap-1 px-2 py-1 rounded-md text-[11.5px] font-medium border text-[var(--text-secondary)] hover:text-[#0071e3] dark:hover:text-[#409cff] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+          style={{ borderColor: 'var(--border-hairline)' }}
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin text-[#0071e3]' : ''}`} />
+          <span className="hidden sm:inline">同步</span>
+        </button>
 
         <div className="flex items-center rounded-md border overflow-hidden" style={{ borderColor: 'var(--border-hairline)' }}>
           <button

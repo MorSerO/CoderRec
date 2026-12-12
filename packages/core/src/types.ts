@@ -52,6 +52,7 @@ export interface ProblemMeta {
   solvedAt?: string;
   createdAt: string;
   updatedAt: string;
+  fileRevision: string;
   folderPath: string;
 }
 
@@ -108,6 +109,7 @@ export interface AlgorithmTemplate {
   code: string;
   createdAt: string;
   updatedAt: string;
+  fileRevision: string;
   filePath: string;
   outboundLinks: string[];
   backlinks: BacklinkItem[];
@@ -152,6 +154,7 @@ export interface ContestSheet {
   reflection: string;
   createdAt: string;
   updatedAt: string;
+  fileRevision: string;
   filePath: string;
 }
 

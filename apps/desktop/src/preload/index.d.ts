@@ -39,7 +39,7 @@ export interface CoderRecDesktopAPI {
 
   listProblems: (filter?: ProblemFilter) => Promise<ProblemMeta[]>;
   getProblem: (problemId: string) => Promise<ProblemDetail | null>;
-  upsertProblem: (input: UpsertProblemInput) => Promise<ProblemDetail>;
+  upsertProblem: (input: UpsertProblemInput, expected?: ProblemDetail) => Promise<ProblemDetail>;
   updateEditorial: (
     problemId: string,
     editorial: string,
@@ -68,7 +68,7 @@ export interface CoderRecDesktopAPI {
 
   listTemplates: (query?: string, category?: string) => Promise<AlgorithmTemplate[]>;
   getTemplate: (templateId: string) => Promise<AlgorithmTemplate | null>;
-  upsertTemplate: (input: UpsertTemplateInput) => Promise<AlgorithmTemplate>;
+  upsertTemplate: (input: UpsertTemplateInput, expected?: AlgorithmTemplate) => Promise<AlgorithmTemplate>;
   deleteTemplate: (templateId: string) => Promise<boolean>;
   exportTemplateBook: (opts?: {
     templateIds?: string[];
@@ -78,7 +78,7 @@ export interface CoderRecDesktopAPI {
 
   listContests: () => Promise<ContestSheet[]>;
   getContest: (contestId: string) => Promise<ContestSheet | null>;
-  upsertContest: (input: UpsertContestInput) => Promise<ContestSheet>;
+  upsertContest: (input: UpsertContestInput, expected?: ContestSheet) => Promise<ContestSheet>;
   deleteContest: (contestId: string) => Promise<boolean>;
 
   getTagTree: () => Promise<TagNode[]>;

@@ -1,9 +1,11 @@
 import React from 'react';
+import { useDraft, useSave } from './useDraft';
 import type { ContestProblemItem, ContestSheet } from '@coderrec/core';
 import { Trophy, Plus, Save, Trash2, ArrowUpRight, CheckSquare, Square } from 'lucide-react';
 import { MarkdownViewer } from './MarkdownViewer';
 
 interface ContestWorkspaceProps {
+  dirtyRef: React.MutableRefObject<boolean>;
   contest: ContestSheet;
   onUpdated: (sheet: ContestSheet) => void;
   onDeleted: (contestId: string) => void;
@@ -11,41 +13,25 @@ interface ContestWorkspaceProps {
 }
 
 export const ContestWorkspace: React.FC<ContestWorkspaceProps> = ({
+  dirtyRef,
   contest,
   onUpdated,
   onDeleted,
   onOpenOrCreateProblem,
 }) => {
-  const [title, setTitle] = React.useState(contest.title);
-  const [date, setDate] = React.useState(contest.date);
-  const [type, setType] = React.useState<ContestSheet['type']>(contest.type);
-  const [problems, setProblems] = React.useState<ContestProblemItem[]>(contest.problems);
-  const [reflection, setReflection] = React.useState(contest.reflection);
+  const draft = useDraft(contest);
+  const { title, date, type, problems, reflection } = draft.values;
+  const { dirty, conflicted } = draft;
+  const { saving, save } = useSave(dirtyRef, dirty);
   const [editingReflection, setEditingReflection] = React.useState(false);
-  const [dirty, setDirty] = React.useState(false);
 
-  React.useEffect(() => {
-    setTitle(contest.title);
-    setDate(contest.date);
-    setType(contest.type);
-    setProblems(contest.problems);
-    setReflection(contest.reflection);
-    setDirty(false);
-  }, [contest.id, contest.updatedAt]);
-
-  const handleSave = async () => {
+  const handleSave = () => save(async () => {
     const saved = await window.coderrec.upsertContest({
-      id: contest.id,
-      title,
-      date,
-      type,
-      durationMinutes: contest.durationMinutes,
-      problems,
-      reflection,
-    });
-    setDirty(false);
+      id: contest.id, title, ...draft.patch,
+    }, contest);
+    draft.acknowledge(saved);
     onUpdated(saved);
-  };
+  });
 
   const inContestCount = problems.filter((p) => p.solvedInContest).length;
   const totalSolvedCount = problems.filter((p) => p.solvedInContest || p.upsolved).length;
@@ -53,7 +39,7 @@ export const ContestWorkspace: React.FC<ContestWorkspaceProps> = ({
 
   const handleAddRow = () => {
     const nextLetter = String.fromCharCode(65 + problems.length);
-    setProblems((prev) => [
+    draft.edit('problems', (prev) => [
       ...prev,
       {
         index: nextLetter,
@@ -63,11 +49,11 @@ export const ContestWorkspace: React.FC<ContestWorkspaceProps> = ({
         note: '',
       },
     ]);
-    setDirty(true);
   };
 
   return (
     <main className="flex-1 h-full overflow-y-auto p-6" style={{ backgroundColor: 'var(--bg-canvas)' }}>
+      {draft.notices}
       <div className="max-w-4xl mx-auto space-y-6">
         {/* Header Card */}
         <div
@@ -86,8 +72,7 @@ export const ContestWorkspace: React.FC<ContestWorkspaceProps> = ({
                 type="text"
                 value={title}
                 onChange={(e) => {
-                  setTitle(e.target.value);
-                  setDirty(true);
+                  draft.edit('title', e.target.value);
                 }}
                 className="text-[20px] font-semibold tracking-tight bg-transparent focus:outline-none flex-1 min-w-0"
               />
@@ -97,6 +82,7 @@ export const ContestWorkspace: React.FC<ContestWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={handleSave}
+                disabled={saving || conflicted || !dirty}
                 className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12.5px] font-medium ${
                   dirty ? 'bg-[#0071e3] text-white' : 'border text-[var(--text-secondary)]'
                 }`}
@@ -126,8 +112,7 @@ export const ContestWorkspace: React.FC<ContestWorkspaceProps> = ({
               <select
                 value={type}
                 onChange={(e) => {
-                  setType(e.target.value as ContestSheet['type']);
-                  setDirty(true);
+                  draft.edit('type', e.target.value as ContestSheet['type']);
                 }}
                 className="px-2.5 py-1 rounded-md border bg-transparent"
                 style={{ borderColor: 'var(--border-hairline)' }}
@@ -144,8 +129,7 @@ export const ContestWorkspace: React.FC<ContestWorkspaceProps> = ({
                 type="date"
                 value={date}
                 onChange={(e) => {
-                  setDate(e.target.value);
-                  setDirty(true);
+                  draft.edit('date', e.target.value);
                 }}
                 className="px-2.5 py-1 rounded-md border bg-transparent"
                 style={{ borderColor: 'var(--border-hairline)' }}
@@ -205,10 +189,9 @@ export const ContestWorkspace: React.FC<ContestWorkspaceProps> = ({
                   value={item.index}
                   onChange={(e) => {
                     const val = e.target.value;
-                    setProblems((prev) =>
+                    draft.edit('problems', (prev) =>
                       prev.map((p, i) => (i === idx ? { ...p, index: val } : p))
                     );
-                    setDirty(true);
                   }}
                   className="w-10 text-center font-mono font-bold rounded bg-black/5 dark:bg-white/10 py-1"
                 />
@@ -218,10 +201,9 @@ export const ContestWorkspace: React.FC<ContestWorkspaceProps> = ({
                   value={item.title}
                   onChange={(e) => {
                     const val = e.target.value;
-                    setProblems((prev) =>
+                    draft.edit('problems', (prev) =>
                       prev.map((p, i) => (i === idx ? { ...p, title: val } : p))
                     );
-                    setDirty(true);
                   }}
                   className="flex-1 min-w-[140px] bg-transparent font-medium focus:outline-none"
                 />
@@ -229,12 +211,11 @@ export const ContestWorkspace: React.FC<ContestWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setProblems((prev) =>
+                    draft.edit('problems', (prev) =>
                       prev.map((p, i) =>
                         i === idx ? { ...p, solvedInContest: !p.solvedInContest } : p
                       )
                     );
-                    setDirty(true);
                   }}
                   className={`flex items-center gap-1 px-2 py-1 rounded-md text-[12px] ${
                     item.solvedInContest
@@ -253,10 +234,9 @@ export const ContestWorkspace: React.FC<ContestWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setProblems((prev) =>
+                    draft.edit('problems', (prev) =>
                       prev.map((p, i) => (i === idx ? { ...p, upsolved: !p.upsolved } : p))
                     );
-                    setDirty(true);
                   }}
                   className={`flex items-center gap-1 px-2 py-1 rounded-md text-[12px] ${
                     item.upsolved
@@ -277,10 +257,9 @@ export const ContestWorkspace: React.FC<ContestWorkspaceProps> = ({
                   value={item.note || ''}
                   onChange={(e) => {
                     const val = e.target.value;
-                    setProblems((prev) =>
+                    draft.edit('problems', (prev) =>
                       prev.map((p, i) => (i === idx ? { ...p, note: val } : p))
                     );
-                    setDirty(true);
                   }}
                   placeholder="考点 / 错因备注..."
                   className="w-44 text-[12px] text-[var(--text-secondary)] bg-transparent border-b border-transparent focus:border-[#0071e3] focus:outline-none"
@@ -288,8 +267,10 @@ export const ContestWorkspace: React.FC<ContestWorkspaceProps> = ({
 
                 <button
                   type="button"
+                  disabled={dirty || saving}
+                  title={dirty ? '请先保存训练单' : undefined}
                   onClick={() => onOpenOrCreateProblem(item, title)}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-medium bg-[#0071e3]/10 text-[#0071e3] dark:text-[#409cff] hover:bg-[#0071e3]/20 shrink-0"
+                  className="disabled:opacity-50 flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-medium bg-[#0071e3]/10 text-[#0071e3] dark:text-[#409cff] hover:bg-[#0071e3]/20 shrink-0"
                 >
                   <span>{item.problemId ? '打开归档' : '创建补题'}</span>
                   <ArrowUpRight className="w-3 h-3" />
@@ -322,8 +303,7 @@ export const ContestWorkspace: React.FC<ContestWorkspaceProps> = ({
               rows={7}
               value={reflection}
               onChange={(e) => {
-                setReflection(e.target.value);
-                setDirty(true);
+                draft.edit('reflection', e.target.value);
               }}
               className="w-full p-3 rounded-xl border font-mono text-[13px] bg-transparent focus:outline-none focus:border-[#0071e3]"
               style={{ borderColor: 'var(--border-hairline)' }}

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useDraft, useSave } from './useDraft';
 import CodeMirror from '@uiw/react-codemirror';
 import { cpp } from '@codemirror/lang-cpp';
 import { python } from '@codemirror/lang-python';
@@ -10,7 +11,6 @@ import type {
   JudgeRunSummary,
   ProblemDetail,
   ProblemStatus,
-  TestCase,
 } from '@coderrec/core';
 import {
   Play,
@@ -33,7 +33,12 @@ import {
 } from 'lucide-react';
 import { MarkdownViewer } from './MarkdownViewer';
 
+function solutionContents(problem: ProblemDetail): Record<string, string> {
+  return Object.fromEntries(problem.solutions.map(({ filename, content }) => [filename, content]));
+}
+
 interface ProblemWorkspaceProps {
+  dirtyRef: React.MutableRefObject<boolean>;
   problem: ProblemDetail;
   allCategories: string[];
   templates: AlgorithmTemplate[];
@@ -56,6 +61,7 @@ const STATUS_OPTIONS: Array<{ value: ProblemStatus; label: string; badgeClass: s
 ];
 
 export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
+  dirtyRef,
   problem,
   allCategories,
   templates,
@@ -69,73 +75,34 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
   const [leftDocTab, setLeftDocTab] = React.useState<LeftDocTab>('editorial');
   const [docEditMode, setDocEditMode] = React.useState<DocEditMode>('preview');
 
-  // Editable states synced when problem.id changes
-  const [title, setTitle] = React.useState(problem.title);
-  const [oj, setOj] = React.useState(problem.oj);
-  const [difficulty, setDifficulty] = React.useState(problem.difficulty);
-  const [category, setCategory] = React.useState(problem.category);
-  const [url, setUrl] = React.useState(problem.url);
-  const [source, setSource] = React.useState(problem.source);
-  const [status, setStatus] = React.useState<ProblemStatus>(problem.status);
-  const [mastery, setMastery] = React.useState<number>(problem.mastery);
-  const [tags, setTags] = React.useState<string[]>(problem.tags);
+  const draft = useDraft(problem);
+  const {
+    title, oj, difficulty, category, url, source, status, mastery, tags,
+    statement: statementText, editorial: editorialText, testCases,
+  } = draft.values;
   const [newTagInput, setNewTagInput] = React.useState('');
-
-  const [statementText, setStatementText] = React.useState(problem.statement);
-  const [editorialText, setEditorialText] = React.useState(problem.editorial);
-
-  // Solutions state
-  const [activeFile, setActiveFile] = React.useState<string>(
-    problem.solutions[0]?.filename || 'main.cpp'
-  );
-  const [codeMap, setCodeMap] = React.useState<Record<string, string>>({});
-  const [testCases, setTestCases] = React.useState<TestCase[]>(problem.testCases);
+  const files = useDraft(React.useMemo(() => solutionContents(problem), [problem]));
+  const codeMap = files.values;
+  if (Object.keys(codeMap).length === 0) {
+    codeMap['main.cpp'] = '#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    return 0;\n}\n';
+  }
+  const [selectedFile, setActiveFile] = React.useState(Object.keys(codeMap)[0]);
+  const activeFile = Object.hasOwn(codeMap, selectedFile) ? selectedFile : Object.keys(codeMap)[0];
+  const dirty = draft.dirty || files.dirty;
+  const conflicted = draft.conflicted || files.conflicted;
+  const { saving, save } = useSave(dirtyRef, dirty);
   const [judgeOpen, setJudgeOpen] = React.useState(true);
   const [runningJudge, setRunningJudge] = React.useState(false);
   const [judgeResult, setJudgeResult] = React.useState<JudgeRunSummary | null>(null);
-  const [dirty, setDirty] = React.useState(false);
-  const [saving, setSaving] = React.useState(false);
   const [confirmingDelete, setConfirmingDelete] = React.useState(false);
   const [fetchingStatement, setFetchingStatement] = React.useState(false);
   const [reviewToast, setReviewToast] = React.useState<string | null>(null);
-
-  // Sync local buffer when switching to another problem (or external MCP update)
-  React.useEffect(() => {
-    setTitle(problem.title);
-    setOj(problem.oj);
-    setDifficulty(problem.difficulty);
-    setCategory(problem.category);
-    setUrl(problem.url);
-    setSource(problem.source);
-    setStatus(problem.status);
-    setMastery(problem.mastery);
-    setTags(problem.tags);
-    setStatementText(problem.statement);
-    setEditorialText(problem.editorial);
-    setTestCases(problem.testCases);
-
-    const nextMap: Record<string, string> = {};
-    for (const s of problem.solutions) {
-      nextMap[s.filename] = s.content;
-    }
-    if (Object.keys(nextMap).length === 0) {
-      nextMap['main.cpp'] = '#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    return 0;\n}\n';
-    }
-    setCodeMap(nextMap);
-    if (!nextMap[activeFile]) {
-      setActiveFile(Object.keys(nextMap)[0]);
-    }
-    setJudgeResult(null);
-    setConfirmingDelete(false);
-    setDirty(false);
-  }, [problem.id, problem.updatedAt]);
 
   const handleFetchStatement = async () => {
     if (!url.trim()) return;
     setFetchingStatement(true);
     try {
       const res = await window.coderrec.fetchProblemStatement(problem.id, url.trim());
-      setStatementText(res.problem.statement);
       onProblemUpdated(res.problem);
       setReviewToast(
         res.fetchedSuccess
@@ -151,64 +118,28 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
     }
   };
 
-  const handleSaveAll = React.useCallback(async () => {
-    setSaving(true);
-    try {
-      const solutionsPayload = Object.entries(codeMap).map(([filename, content]) => ({
-        filename,
-        content,
+  const handleSaveAll = async () => {
+    if (conflicted || saving) return false;
+    if (!dirty) return true;
+    return save(async () => {
+      const solutions = Object.entries(files.patch).map(([filename, content]) => ({
+        filename, content: content!,
       }));
       const saved = await window.coderrec.upsertProblem({
-        id: problem.id,
-        problemCode: problem.problemCode,
-        title,
-        oj,
-        source,
-        url,
-        difficulty,
-        category,
-        tags,
-        status,
-        mastery,
-        timeLimitMs: problem.timeLimitMs,
-        memoryLimitMb: problem.memoryLimitMb,
-        statement: statementText,
-        editorial: editorialText,
-        testCases,
-        solutions: solutionsPayload,
-      });
-      setDirty(false);
+        id: problem.id, title, ...draft.patch, solutions,
+      }, problem);
+      draft.acknowledge(saved);
+      files.acknowledge(solutionContents(saved));
       onProblemUpdated(saved);
-    } finally {
-      setSaving(false);
-    }
-  }, [
-    problem.id,
-    problem.problemCode,
-    problem.timeLimitMs,
-    problem.memoryLimitMb,
-    title,
-    oj,
-    source,
-    url,
-    difficulty,
-    category,
-    tags,
-    status,
-    mastery,
-    statementText,
-    editorialText,
-    testCases,
-    codeMap,
-    onProblemUpdated,
-  ]);
+    });
+  };
 
   const handleRunTests = React.useCallback(async () => {
     setJudgeOpen(true);
     setRunningJudge(true);
     try {
       // Save latest testCases & active code first so MCP and disk stay in sync
-      await handleSaveAll();
+      if (!(await handleSaveAll())) return;
       const res = await window.coderrec.runTests(problem.id, {
         filename: activeFile,
         codeOverride: codeMap[activeFile],
@@ -259,34 +190,27 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
       : nextName.endsWith('.java')
       ? 'import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n    }\n}\n'
       : '#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    return 0;\n}\n';
-    setCodeMap((prev) => ({ ...prev, [nextName]: templateStub }));
+    files.edit(nextName, templateStub);
     setActiveFile(nextName);
-    setDirty(true);
   };
 
   const handleInsertTemplateSnippet = (tplId: string) => {
     const tpl = templates.find((t) => t.id === tplId);
     if (!tpl) return;
-    setCodeMap((prev) => ({
-      ...prev,
-      [activeFile]: `${prev[activeFile] || ''}\n// --- 板子: ${tpl.title} ---\n${tpl.code}\n`,
-    }));
-    setDirty(true);
+    files.edit(activeFile, `${codeMap[activeFile] || ''}\n// --- 板子: ${tpl.title} ---\n${tpl.code}\n`);
   };
 
   const handleInsertWikiLink = (tplId: string) => {
-    setEditorialText((prev) => `${prev}\n- 参考模板：[[${tplId}]]`);
-    setDirty(true);
+    draft.edit('editorial', (prev) => `${prev}\n- 参考模板：[[${tplId}]]`);
   };
 
   const handleQuickStatusChange = async (nextStatus: ProblemStatus) => {
-    setStatus(nextStatus);
-    const saved = await window.coderrec.upsertProblem({
-      id: problem.id,
-      title,
-      status: nextStatus,
+    await save(async () => {
+      const saved = await window.coderrec.upsertProblem({
+        id: problem.id, title: problem.title, status: nextStatus,
+      }, problem);
+      onProblemUpdated(saved);
     });
-    onProblemUpdated(saved);
   };
 
   const handleRecordReview = async (rating: 'hard' | 'good' | 'easy') => {
@@ -303,18 +227,16 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
       setNewTagInput('');
       return;
     }
-    setTags((prev) => [...prev, clean]);
+    draft.edit('tags', (prev) => [...prev, clean]);
     setNewTagInput('');
-    setDirty(true);
   };
 
   // Sub-renderer for Markdown Document (Statement or Editorial)
   const renderDocPane = (which: LeftDocTab) => {
     const value = which === 'statement' ? statementText : editorialText;
     const onChange = (val: string) => {
-      if (which === 'statement') setStatementText(val);
-      else setEditorialText(val);
-      setDirty(true);
+      if (which === 'statement') draft.edit('statement', val);
+      else draft.edit('editorial', val);
     };
 
     return (
@@ -510,7 +432,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
           <button
             type="button"
             onClick={handleRunTests}
-            disabled={runningJudge}
+            disabled={runningJudge || saving || conflicted}
             title="本地编译并运行全部测试样例 (Ctrl+Enter)"
             className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-[12px] font-medium shadow-xs transition-colors"
           >
@@ -528,8 +450,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
           theme={darkMode ? oneDark : 'light'}
           extensions={codeLanguageExtension}
           onChange={(val) => {
-            setCodeMap((prev) => ({ ...prev, [activeFile]: val }));
-            setDirty(true);
+            files.edit(activeFile, val);
           }}
         />
       </div>
@@ -571,7 +492,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
               onClick={(e) => {
                 e.stopPropagation();
                 setJudgeOpen(true);
-                setTestCases((prev) => [
+                draft.edit('testCases', (prev) => [
                   ...prev,
                   {
                     id: `case-${Date.now()}`,
@@ -580,7 +501,6 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
                     expectedOutput: '',
                   },
                 ]);
-                setDirty(true);
               }}
               className="text-[11.5px] text-[#0071e3] dark:text-[#409cff] hover:underline"
             >
@@ -643,8 +563,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          setTestCases((prev) => prev.filter((_, i) => i !== idx));
-                          setDirty(true);
+                          draft.edit('testCases', (prev) => prev.filter((_, i) => i !== idx));
                         }}
                         className="text-[var(--text-tertiary)] hover:text-red-500"
                         title="删除此样例"
@@ -661,10 +580,9 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
                           value={tc.input}
                           onChange={(e) => {
                             const val = e.target.value;
-                            setTestCases((prev) =>
+                            draft.edit('testCases', (prev) =>
                               prev.map((item, i) => (i === idx ? { ...item, input: val } : item))
                             );
-                            setDirty(true);
                           }}
                           className="w-full p-1.5 rounded-md border font-mono text-[11.5px] bg-transparent focus:outline-none focus:border-[#0071e3]"
                           style={{ borderColor: 'var(--border-hairline)' }}
@@ -679,12 +597,11 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
                           value={tc.expectedOutput}
                           onChange={(e) => {
                             const val = e.target.value;
-                            setTestCases((prev) =>
+                            draft.edit('testCases', (prev) =>
                               prev.map((item, i) =>
                                 i === idx ? { ...item, expectedOutput: val } : item
                               )
                             );
-                            setDirty(true);
                           }}
                           className="w-full p-1.5 rounded-md border font-mono text-[11.5px] bg-transparent focus:outline-none focus:border-[#0071e3]"
                           style={{ borderColor: 'var(--border-hairline)' }}
@@ -716,6 +633,8 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
 
   return (
     <main className="flex-1 h-full flex flex-col overflow-hidden" style={{ backgroundColor: 'var(--bg-canvas)' }}>
+      {draft.notices}
+      {files.notices}
       {/* Top Problem Header & Metadata Controls */}
       <div className="px-5 pt-3.5 pb-2.5 border-b space-y-2.5 shrink-0" style={{ borderColor: 'var(--border-hairline)' }}>
         <div className="flex items-center justify-between gap-3">
@@ -727,8 +646,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
               type="text"
               value={title}
               onChange={(e) => {
-                setTitle(e.target.value);
-                setDirty(true);
+                draft.edit('title', e.target.value);
               }}
               className="text-[18px] font-semibold tracking-tight bg-transparent focus:outline-none focus:ring-1 focus:ring-[#0071e3] rounded px-1.5 py-0.5 min-w-0 flex-1"
             />
@@ -768,7 +686,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
             <button
               type="button"
               onClick={handleSaveAll}
-              disabled={saving}
+              disabled={saving || conflicted || !dirty}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12.5px] font-medium transition-colors ${
                 dirty
                   ? 'bg-[#0071e3] text-white shadow-xs'
@@ -839,8 +757,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
             <select
               value={category}
               onChange={(e) => {
-                setCategory(e.target.value);
-                setDirty(true);
+                draft.edit('category', e.target.value);
               }}
               className="px-2 py-1 rounded-md border text-[12px] bg-transparent focus:outline-none focus:border-[#0071e3]"
               style={{ borderColor: 'var(--border-hairline)' }}
@@ -871,8 +788,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
               type="text"
               value={oj}
               onChange={(e) => {
-                setOj(e.target.value);
-                setDirty(true);
+                draft.edit('oj', e.target.value);
               }}
               placeholder="OJ 平台"
               className="w-24 px-2 py-1 rounded-md border text-[12px] bg-transparent focus:outline-none focus:border-[#0071e3]"
@@ -882,8 +798,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
               type="text"
               value={difficulty}
               onChange={(e) => {
-                setDifficulty(e.target.value);
-                setDirty(true);
+                draft.edit('difficulty', e.target.value);
               }}
               placeholder="难度分/等级"
               className="w-24 px-2 py-1 rounded-md border text-[12px] bg-transparent focus:outline-none focus:border-[#0071e3]"
@@ -897,8 +812,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
                   key={num}
                   type="button"
                   onClick={() => {
-                    setMastery(num);
-                    setDirty(true);
+                    draft.edit('mastery', num);
                   }}
                   className="p-0.5"
                 >
@@ -979,8 +893,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        setTags((prev) => prev.filter((x) => x !== t));
-                        setDirty(true);
+                        draft.edit('tags', (prev) => prev.filter((x) => x !== t));
                       }}
                       className="opacity-60 hover:opacity-100"
                     >
@@ -1096,8 +1009,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
                     type="text"
                     value={source}
                     onChange={(e) => {
-                      setSource(e.target.value);
-                      setDirty(true);
+                      draft.edit('source', e.target.value);
                     }}
                     placeholder="如：LeetCode 周赛 / 动态规划专题 / 经典面试题"
                     className="w-full px-3 py-1.5 rounded-lg border bg-transparent"
@@ -1111,8 +1023,7 @@ export const ProblemWorkspace: React.FC<ProblemWorkspaceProps> = ({
                       type="text"
                       value={url}
                       onChange={(e) => {
-                        setUrl(e.target.value);
-                        setDirty(true);
+                        draft.edit('url', e.target.value);
                       }}
                       placeholder="https://..."
                       className="flex-1 px-3 py-1.5 rounded-lg border bg-transparent"

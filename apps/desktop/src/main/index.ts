@@ -1,12 +1,16 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import http from 'node:http';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import chokidar, { FSWatcher } from 'chokidar';
 import {
   CoderRecVault,
   getGlobalSettings,
+  AlgorithmTemplate,
+  ContestSheet,
+  ProblemDetail,
   ProblemFilter,
   resolveVaultPath,
   saveGlobalActiveVault,
@@ -20,45 +24,61 @@ import {
 let mainWindow: BrowserWindow | null = null;
 let currentVault = new CoderRecVault(resolveVaultPath());
 let watcher: FSWatcher | null = null;
+let nativeWatcher: fsSync.FSWatcher | null = null;
 let companionServer: http.Server | null = null;
 let companionListeningPort: number | null = null;
-let suppressWatcherUntil = 0;
+let debounceTimer: NodeJS.Timeout | undefined;
 
-function markInternalWrite() {
-  suppressWatcherUntil = Date.now() + 450;
+function broadcastVaultChanged(vaultDir: string) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('coderrec:vault-changed', { vaultPath: vaultDir });
+  }
 }
 
 async function setupWatcher(vaultDir: string) {
+  clearTimeout(debounceTimer);
   if (watcher) {
     await watcher.close().catch(() => {});
     watcher = null;
   }
+  if (nativeWatcher) {
+    try {
+      nativeWatcher.close();
+    } catch {
+      // ignore
+    }
+    nativeWatcher = null;
+  }
 
-  let debounceTimer: NodeJS.Timeout | null = null;
-  watcher = chokidar.watch(vaultDir, {
-    ignoreInitial: true,
-    ignored: [/(^|[/\\])\../],
-    awaitWriteFinish: {
-      stabilityThreshold: 180,
-      pollInterval: 60,
-    },
-  });
-
-  const notifyRenderer = () => {
-    if (Date.now() < suppressWatcherUntil) return;
+  const hidden = (rel: string) => rel.split(/[/\\]/).some((part) => part.startsWith('.'));
+  const notifyRenderer = (changedRel?: string) => {
+    if (changedRel && hidden(changedRel)) return;
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('coderrec:vault-changed', { vaultPath: vaultDir });
-      }
-    }, 220);
+      if (currentVault.rootDir === vaultDir) broadcastVaultChanged(vaultDir);
+    }, 160);
   };
 
-  watcher.on('add', notifyRenderer);
-  watcher.on('change', notifyRenderer);
-  watcher.on('unlink', notifyRenderer);
-  watcher.on('addDir', notifyRenderer);
-  watcher.on('unlinkDir', notifyRenderer);
+  // 1. Native recursive OS watcher (instant Win32/macOS kernel directory events)
+  try {
+    nativeWatcher = fsSync.watch(vaultDir, { recursive: true }, (_eventType, filename) => {
+      notifyRenderer(filename || undefined);
+    });
+    nativeWatcher.on('error', () => {});
+  } catch {
+    // Fallback to chokidar below on platforms without recursive fs.watch
+  }
+
+  // 2. Chokidar watcher with safe relative dot-folder filter
+  watcher = chokidar.watch(vaultDir, {
+    ignoreInitial: true,
+    ignored: (targetPath) => hidden(path.relative(vaultDir, targetPath)),
+  });
+
+  watcher.on('error', (err) => console.warn('Vault watcher error:', err));
+  watcher.on('all', (_event, targetPath) => {
+    notifyRenderer(path.relative(vaultDir, targetPath));
+  });
 }
 
 async function setupCompetitiveCompanionServer(port: number) {
@@ -82,7 +102,6 @@ async function setupCompetitiveCompanionServer(port: number) {
     req.on('end', async () => {
       try {
         const payload = JSON.parse(body);
-        markInternalWrite();
         const created = await currentVault.importFromCompetitiveCompanion(payload);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, id: created.id }));
@@ -194,7 +213,6 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('config:update', async (_e, patch: Partial<VaultConfig>) => {
-    markInternalWrite();
     const updated = await currentVault.updateConfig(patch);
     if (patch.competitiveCompanionPort) {
       await setupCompetitiveCompanionServer(patch.competitiveCompanionPort);
@@ -209,48 +227,39 @@ function registerIpcHandlers() {
   ipcMain.handle('problems:get', (_e, problemId: string) =>
     currentVault.getProblem(problemId)
   );
-  ipcMain.handle('problems:upsert', (_e, input: UpsertProblemInput) => {
-    markInternalWrite();
-    return currentVault.upsertProblem(input);
+  ipcMain.handle('problems:upsert', (_e, input: UpsertProblemInput, expected?: ProblemDetail) => {
+    return currentVault.upsertProblem(input, expected);
   });
   ipcMain.handle(
     'problems:updateEditorial',
     (_e, problemId: string, editorial: string, mode?: 'replace' | 'append') => {
-      markInternalWrite();
       return currentVault.updateEditorial(problemId, editorial, mode);
     }
   );
   ipcMain.handle(
     'problems:saveSolution',
     (_e, problemId: string, filename: string, content: string) => {
-      markInternalWrite();
       return currentVault.saveSolution(problemId, filename, content);
     }
   );
   ipcMain.handle('problems:deleteSolution', (_e, problemId: string, filename: string) => {
-    markInternalWrite();
     return currentVault.deleteSolution(problemId, filename);
   });
   ipcMain.handle('problems:saveTestCases', (_e, problemId: string, cases: TestCase[]) => {
-    markInternalWrite();
     return currentVault.saveTestCases(problemId, cases);
   });
   ipcMain.handle('problems:move', (_e, problemId: string, targetCategory: string) => {
-    markInternalWrite();
     return currentVault.moveProblem(problemId, targetCategory);
   });
   ipcMain.handle('problems:delete', (_e, problemId: string) => {
-    markInternalWrite();
     return currentVault.deleteProblem(problemId);
   });
   ipcMain.handle('problems:fetchStatement', (_e, problemId: string, urlOverride?: string) => {
-    markInternalWrite();
     return currentVault.refreshProblemStatementFromUrl(problemId, urlOverride);
   });
   ipcMain.handle(
     'problems:recordReview',
     (_e, problemId: string, rating: 'hard' | 'good' | 'easy') => {
-      markInternalWrite();
       return currentVault.recordReview(problemId, rating);
     }
   );
@@ -263,19 +272,15 @@ function registerIpcHandlers() {
   // Categories
   ipcMain.handle('categories:tree', () => currentVault.getCategoryTree());
   ipcMain.handle('categories:initPresets', () => {
-    markInternalWrite();
     return currentVault.initPresetCategories();
   });
   ipcMain.handle('categories:create', (_e, categoryPath: string) => {
-    markInternalWrite();
     return currentVault.createCategory(categoryPath);
   });
   ipcMain.handle('categories:rename', (_e, oldPath: string, newPath: string) => {
-    markInternalWrite();
     return currentVault.renameCategory(oldPath, newPath);
   });
   ipcMain.handle('categories:delete', (_e, categoryPath: string, force?: boolean) => {
-    markInternalWrite();
     return currentVault.deleteCategory(categoryPath, force);
   });
 
@@ -286,12 +291,10 @@ function registerIpcHandlers() {
   ipcMain.handle('templates:get', (_e, templateId: string) =>
     currentVault.getTemplate(templateId)
   );
-  ipcMain.handle('templates:upsert', (_e, input: UpsertTemplateInput) => {
-    markInternalWrite();
-    return currentVault.upsertTemplate(input);
+  ipcMain.handle('templates:upsert', (_e, input: UpsertTemplateInput, expected?: AlgorithmTemplate) => {
+    return currentVault.upsertTemplate(input, expected);
   });
   ipcMain.handle('templates:delete', (_e, templateId: string) => {
-    markInternalWrite();
     return currentVault.deleteTemplate(templateId);
   });
   ipcMain.handle(
@@ -310,12 +313,10 @@ function registerIpcHandlers() {
   ipcMain.handle('contests:get', (_e, contestId: string) =>
     currentVault.getContest(contestId)
   );
-  ipcMain.handle('contests:upsert', (_e, input: UpsertContestInput) => {
-    markInternalWrite();
-    return currentVault.upsertContest(input);
+  ipcMain.handle('contests:upsert', (_e, input: UpsertContestInput, expected?: ContestSheet) => {
+    return currentVault.upsertContest(input, expected);
   });
   ipcMain.handle('contests:delete', (_e, contestId: string) => {
-    markInternalWrite();
     return currentVault.deleteContest(contestId);
   });
 
@@ -345,6 +346,12 @@ function createMainWindow() {
     },
   });
 
+  // Keep Electron's default Reload accelerator from destroying unsaved drafts.
+  mainWindow.webContents.on('before-input-event', (_event, input) => {
+    const sync = (input.control || input.meta) && input.key.toLowerCase() === 'r';
+    mainWindow?.webContents.setIgnoreMenuShortcuts(sync || input.key === 'F5');
+  });
+
   const rendererErrors: string[] = [];
   mainWindow.webContents.on('console-message', (_event, level, message) => {
     if (level >= 3) {
@@ -356,6 +363,11 @@ function createMainWindow() {
     if (!isSmokeTest) {
       mainWindow?.show();
     }
+  });
+
+  // Automatically sync external changes whenever the user focuses back on CoderRec
+  mainWindow.on('focus', () => {
+    broadcastVaultChanged(currentVault.rootDir);
   });
 
   mainWindow.webContents.on('did-finish-load', async () => {
@@ -391,9 +403,16 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', async () => {
+  if (process.platform === 'darwin') return;
+  clearTimeout(debounceTimer);
   if (watcher) await watcher.close().catch(() => {});
-  if (companionServer) companionServer.close();
-  if (process.platform !== 'darwin') {
-    app.quit();
+  if (nativeWatcher) {
+    try {
+      nativeWatcher.close();
+    } catch {
+      // ignore
+    }
   }
+  if (companionServer) companionServer.close();
+  app.quit();
 });

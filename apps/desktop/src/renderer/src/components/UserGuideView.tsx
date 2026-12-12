@@ -397,6 +397,7 @@ export const UserGuideView: React.FC<UserGuideViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[13px]">
               {[
                 ['Ctrl + K', '打开全局 Spotlight 搜索与快捷命令面板'],
+                ['F5 / Ctrl + R', '同步外部修改，保留当前未保存的字段'],
                 ['Ctrl + N', '快速新建算法题目'],
                 ['Ctrl + S', '保存当前题面、题解、代码与测试样例'],
                 ['Ctrl + Enter', '本地编译并批量运行当前题目的测试样例'],

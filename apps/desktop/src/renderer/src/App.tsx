@@ -73,13 +73,15 @@ export const App: React.FC = () => {
     localStorage.setItem('coderrec-theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);
 
-  const selectedProblemIdRef = React.useRef<string | null>(null);
-  selectedProblemIdRef.current = selectedProblem?.id || null;
+  const [syncing, setSyncing] = React.useState(false);
+  const [syncError, setSyncError] = React.useState('');
+  const selection = React.useRef({ vaultPath, selectedProblem, selectedTemplate, selectedContest });
+  selection.current = { vaultPath, selectedProblem, selectedTemplate, selectedContest };
+  const draftDirty = React.useRef(false);
+  const pending = React.useRef(false);
+  const refreshing = React.useRef<Promise<void> | null>(null);
 
-  const selectedTemplateIdRef = React.useRef<string | null>(null);
-  selectedTemplateIdRef.current = selectedTemplate?.id || null;
-
-  const reloadVaultData = React.useCallback(async () => {
+  const refreshOnce = React.useCallback(async () => {
     const [info, probs, tpls, cts, cats, tags, kg, st] = await Promise.all([
       window.coderrec.getVaultInfo(),
       window.coderrec.listProblems(),
@@ -91,6 +93,17 @@ export const App: React.FC = () => {
       window.coderrec.getTrainingStats(),
     ]);
 
+    const snapshot = selection.current;
+    const switched = info.vaultPath !== snapshot.vaultPath;
+    const problemId = (!switched && snapshot.selectedProblem?.id) || probs[0]?.id;
+    const templateId = (!switched && snapshot.selectedTemplate?.id) || tpls[0]?.id;
+    const [problem, template] = await Promise.all([
+      problemId ? window.coderrec.getProblem(problemId) : null,
+      templateId ? window.coderrec.getTemplate(templateId) : null,
+    ]);
+    const contest = switched ? null : cts.find((c) => c.id === snapshot.selectedContest?.id);
+    if (pending.current) return;
+
     setVaultPath(info.vaultPath);
     setCompanionPort(info.companionListeningPort);
     setAllProblems(probs);
@@ -101,23 +114,57 @@ export const App: React.FC = () => {
     setGraph(kg);
     setStats(st);
 
-    // Refresh active selection or pick initial problem
-    if (selectedProblemIdRef.current) {
-      const refreshed = await window.coderrec.getProblem(selectedProblemIdRef.current);
-      if (refreshed) setSelectedProblem(refreshed);
-    } else if (probs.length > 0) {
-      const first = await window.coderrec.getProblem(probs[0].id);
-      setSelectedProblem(first);
-    }
-
-    if (selectedTemplateIdRef.current) {
-      const refreshedTpl = await window.coderrec.getTemplate(selectedTemplateIdRef.current);
-      if (refreshedTpl) setSelectedTemplate(refreshedTpl);
-    } else if (tpls.length > 0) {
-      const firstTpl = await window.coderrec.getTemplate(tpls[0].id);
-      setSelectedTemplate(firstTpl);
-    }
+    // A late refresh must never change the user's selection or discard a draft
+    // if its file has disappeared during an external save.
+    const protect = !switched && draftDirty.current;
+    setSelectedProblem((prev) => {
+      if (prev !== snapshot.selectedProblem) return prev;
+      if (problem && problem.id === problemId) return problem;
+      return protect ? prev : null;
+    });
+    setSelectedTemplate((prev) => {
+      if (prev !== snapshot.selectedTemplate) return prev;
+      if (template && template.id === templateId) return template;
+      return protect ? prev : null;
+    });
+    setSelectedContest((prev) =>
+      prev !== snapshot.selectedContest || (!contest && protect) ? prev : contest ?? null
+    );
+    setSyncError('');
   }, []);
+
+  // Coalesce bursts from the two file watchers and run a trailing refresh
+  // when a write lands during a scan.
+  const reloadVaultData = React.useCallback(() => {
+    if (refreshing.current) {
+      pending.current = true;
+      return refreshing.current;
+    }
+    setSyncing(true);
+    refreshing.current = (async () => {
+      try {
+        do {
+          pending.current = false;
+          await refreshOnce();
+        } while (pending.current);
+      } catch (err) {
+        setSyncError(`同步失败，请重试。 ${String(err)}`);
+      } finally {
+        refreshing.current = null;
+        setSyncing(false);
+      }
+    })();
+    return refreshing.current;
+  }, [refreshOnce]);
+
+  const switchVault = async () => {
+    if (!(await window.coderrec.selectAndSwitchVault())) return;
+    setActiveNav({ kind: 'all' });
+    setSelectedProblem(null);
+    setSelectedTemplate(null);
+    setSelectedContest(null);
+    await reloadVaultData();
+  };
 
   React.useEffect(() => {
     reloadVaultData();
@@ -127,7 +174,7 @@ export const App: React.FC = () => {
     const unsubCompanion = window.coderrec.onCompanionImported(async (prob) => {
       await reloadVaultData();
       const detail = await window.coderrec.getProblem(prob.id);
-      if (detail) {
+      if (detail && !draftDirty.current) {
         setActiveNav({ kind: 'all' });
         setSelectedProblem(detail);
       }
@@ -136,6 +183,18 @@ export const App: React.FC = () => {
       unsubVault();
       unsubCompanion();
     };
+  }, [reloadVaultData]);
+
+  React.useEffect(() => {
+    const sync = (e: KeyboardEvent) => {
+      if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) void reloadVaultData();
+      }
+    };
+    window.addEventListener('keydown', sync, true);
+    return () => window.removeEventListener('keydown', sync, true);
   }, [reloadVaultData]);
 
   // Global Keyboard Shortcuts
@@ -317,6 +376,7 @@ export const App: React.FC = () => {
   return (
     <div className="w-screen h-screen flex flex-col overflow-hidden">
       <TitleBar
+        syncing={syncing}
         vaultPath={vaultPath}
         companionPort={companionPort}
         darkMode={darkMode}
@@ -330,16 +390,12 @@ export const App: React.FC = () => {
         onOpenGuide={() =>
           setActiveNav((prev) => (prev.kind === 'guide' ? { kind: 'all' } : { kind: 'guide' }))
         }
-        onSwitchVault={async () => {
-          const switched = await window.coderrec.selectAndSwitchVault();
-          if (switched) {
-            setSelectedProblem(null);
-            await reloadVaultData();
-          }
-        }}
+        onSyncVault={reloadVaultData}
+        onSwitchVault={switchVault}
         onOpenVaultFolder={() => window.coderrec.openInExplorer()}
       />
 
+      {syncError && <div role="alert" className="px-4 py-2 text-xs bg-red-500/10">{syncError}</div>}
       <div className="flex-1 flex overflow-hidden">
         {sidebarOpen && (
           <Sidebar
@@ -449,9 +505,11 @@ export const App: React.FC = () => {
           />
         ) : activeNav.kind === 'contest' && selectedContest ? (
           <ContestWorkspace
+            key={JSON.stringify([vaultPath, selectedContest.id])}
+            dirtyRef={draftDirty}
             contest={selectedContest}
             onUpdated={async (updated) => {
-              setSelectedContest(updated);
+              setSelectedContest((prev) => prev?.id === selectedContest.id ? updated : prev);
               await reloadVaultData();
             }}
             onDeleted={async () => {
@@ -484,11 +542,17 @@ export const App: React.FC = () => {
               const updatedProblems = selectedContest.problems.map((p) =>
                 p.index === item.index ? { ...p, problemId: created.id } : p
               );
-              await window.coderrec.upsertContest({
-                id: selectedContest.id,
-                title: selectedContest.title,
-                problems: updatedProblems,
-              });
+              try {
+                await window.coderrec.upsertContest({
+                  id: selectedContest.id,
+                  title: selectedContest.title,
+                  problems: updatedProblems,
+                }, selectedContest);
+              } catch (err) {
+                window.alert(`已创建题目 ${created.id}，但关联训练单失败。\n${String(err)}`);
+                await reloadVaultData();
+                return;
+              }
               await reloadVaultData();
               setSelectedProblem(created);
               setActiveNav({ kind: 'all' });
@@ -496,10 +560,12 @@ export const App: React.FC = () => {
           />
         ) : activeNav.kind === 'templates' && selectedTemplate ? (
           <TemplateWorkspace
+            key={JSON.stringify([vaultPath, selectedTemplate.id])}
+            dirtyRef={draftDirty}
             template={selectedTemplate}
             darkMode={darkMode}
             onUpdated={async (tpl) => {
-              setSelectedTemplate(tpl);
+              setSelectedTemplate((prev) => prev?.id === selectedTemplate.id ? tpl : prev);
               await reloadVaultData();
             }}
             onDeleted={async () => {
@@ -511,12 +577,14 @@ export const App: React.FC = () => {
           />
         ) : selectedProblem ? (
           <ProblemWorkspace
+            key={JSON.stringify([vaultPath, selectedProblem.id])}
+            dirtyRef={draftDirty}
             problem={selectedProblem}
             allCategories={allCategoryPaths}
             templates={templates}
             darkMode={darkMode}
             onProblemUpdated={async (updated) => {
-              setSelectedProblem(updated);
+              setSelectedProblem((prev) => prev?.id === selectedProblem.id ? updated : prev);
               await reloadVaultData();
             }}
             onProblemDeleted={async () => {
@@ -564,10 +632,8 @@ export const App: React.FC = () => {
         onExportBook={() => window.coderrec.exportTemplateBook()}
         onToggleTheme={() => setDarkMode((v) => !v)}
         onOpenGuide={() => setActiveNav({ kind: 'guide' })}
-        onSwitchVault={async () => {
-          const switched = await window.coderrec.selectAndSwitchVault();
-          if (switched) await reloadVaultData();
-        }}
+        onSyncVault={reloadVaultData}
+        onSwitchVault={switchVault}
       />
 
       {/* Apple Sheet Creation Modal */}

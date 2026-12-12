@@ -153,14 +153,139 @@ body {
 
 .apple-markdown pre {
   font-family: "JetBrains Mono", "SF Mono", Consolas, monospace;
-  font-size: 12.5px;
-  line-height: 1.55;
-  padding: 12px 14px;
+  font-size: 12.8px;
+  line-height: 1.6;
+  padding: 12px 15px;
   border-radius: 10px;
   background-color: rgba(128, 128, 136, 0.08);
   border: 1px solid var(--border-hairline);
   overflow-x: auto;
   margin-bottom: 1em;
+}
+
+/* Apple Xcode / GitHub Style Adaptive Code Block & Syntax Highlighting */
+.apple-codeblock {
+  background-color: #f6f8fa;
+  border-color: rgba(0, 0, 0, 0.085);
+}
+
+.apple-codeblock-header {
+  background-color: #eef1f5;
+  border-color: rgba(0, 0, 0, 0.07);
+}
+
+.dark .apple-codeblock {
+  background-color: #1c1d22;
+  border-color: rgba(255, 255, 255, 0.095);
+}
+
+.dark .apple-codeblock-header {
+  background-color: #24262d;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.hljs {
+  color: #24292f;
+  background: transparent;
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: #6e7781;
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-operator.hljs-keyword {
+  color: #cf222e;
+  font-weight: 500;
+}
+
+.hljs-type,
+.hljs-built_in,
+.hljs-number,
+.hljs-literal,
+.hljs-variable.constant_ {
+  color: #0550ae;
+}
+
+.hljs-title,
+.hljs-title.class_,
+.hljs-title.function_,
+.hljs-function .hljs-title {
+  color: #8250df;
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-attribute,
+.hljs-meta .hljs-string {
+  color: #116329;
+}
+
+.hljs-meta,
+.hljs-meta .hljs-keyword {
+  color: #953800;
+}
+
+.hljs-variable,
+.hljs-template-variable,
+.hljs-attr,
+.hljs-property {
+  color: #24292f;
+}
+
+/* Dark Mode Syntax Highlighting */
+.dark .hljs {
+  color: #e6edf3;
+}
+
+.dark .hljs-comment,
+.dark .hljs-quote {
+  color: #8b949e;
+  font-style: italic;
+}
+
+.dark .hljs-keyword,
+.dark .hljs-selector-tag {
+  color: #ff7b72;
+}
+
+.dark .hljs-type,
+.dark .hljs-built_in,
+.dark .hljs-number,
+.dark .hljs-literal,
+.dark .hljs-variable.constant_ {
+  color: #79c0ff;
+}
+
+.dark .hljs-title,
+.dark .hljs-title.class_,
+.dark .hljs-title.function_,
+.dark .hljs-function .hljs-title {
+  color: #d2a8ff;
+}
+
+.dark .hljs-string,
+.dark .hljs-regexp,
+.dark .hljs-addition,
+.dark .hljs-attribute,
+.dark .hljs-meta .hljs-string {
+  color: #7ee787;
+}
+
+.dark .hljs-meta,
+.dark .hljs-meta .hljs-keyword {
+  color: #ffa657;
+}
+
+.dark .hljs-variable,
+.dark .hljs-template-variable,
+.dark .hljs-attr,
+.dark .hljs-property {
+  color: #e6edf3;
 }
 
 .apple-markdown blockquote {

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useDraft, useSave } from './useDraft';
 import CodeMirror from '@uiw/react-codemirror';
 import { cpp } from '@codemirror/lang-cpp';
 import { python } from '@codemirror/lang-python';
@@ -10,6 +11,7 @@ import { Copy, Check, Save, Printer, Trash2, Link2, Edit3, Eye } from 'lucide-re
 import { MarkdownViewer } from './MarkdownViewer';
 
 interface TemplateWorkspaceProps {
+  dirtyRef: React.MutableRefObject<boolean>;
   template: AlgorithmTemplate;
   darkMode: boolean;
   onUpdated: (tpl: AlgorithmTemplate) => void;
@@ -19,6 +21,7 @@ interface TemplateWorkspaceProps {
 }
 
 export const TemplateWorkspace: React.FC<TemplateWorkspaceProps> = ({
+  dirtyRef,
   template,
   darkMode,
   onUpdated,
@@ -26,43 +29,20 @@ export const TemplateWorkspace: React.FC<TemplateWorkspaceProps> = ({
   onNavigateWikiLink,
   onExportBook,
 }) => {
-  const [title, setTitle] = React.useState(template.title);
-  const [category, setCategory] = React.useState(template.category);
-  const [complexity, setComplexity] = React.useState(template.complexity);
-  const [language, setLanguage] = React.useState<'cpp' | 'python' | 'java'>(template.language);
-  const [summary, setSummary] = React.useState(template.summary);
-  const [content, setContent] = React.useState(template.content);
-  const [code, setCode] = React.useState(template.code);
+  const draft = useDraft(template);
+  const { title, category, complexity, language, summary, content, code } = draft.values;
+  const { dirty, conflicted } = draft;
+  const { saving, save } = useSave(dirtyRef, dirty);
   const [editingNotes, setEditingNotes] = React.useState(false);
-  const [dirty, setDirty] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
 
-  React.useEffect(() => {
-    setTitle(template.title);
-    setCategory(template.category);
-    setComplexity(template.complexity);
-    setLanguage(template.language);
-    setSummary(template.summary);
-    setContent(template.content);
-    setCode(template.code);
-    setDirty(false);
-  }, [template.id, template.updatedAt]);
-
-  const handleSave = async () => {
+  const handleSave = () => save(async () => {
     const saved = await window.coderrec.upsertTemplate({
-      id: template.id,
-      title,
-      category,
-      complexity,
-      language,
-      summary,
-      content,
-      code,
-      tags: template.tags,
-    });
-    setDirty(false);
+      id: template.id, title, ...draft.patch,
+    }, template);
+    draft.acknowledge(saved);
     onUpdated(saved);
-  };
+  });
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(code);
@@ -78,6 +58,7 @@ export const TemplateWorkspace: React.FC<TemplateWorkspaceProps> = ({
 
   return (
     <main className="flex-1 h-full flex flex-col overflow-hidden" style={{ backgroundColor: 'var(--bg-canvas)' }}>
+      {draft.notices}
       {/* Header */}
       <div className="px-6 py-3.5 border-b space-y-2 shrink-0" style={{ borderColor: 'var(--border-hairline)' }}>
         <div className="flex items-center justify-between gap-3">
@@ -89,8 +70,7 @@ export const TemplateWorkspace: React.FC<TemplateWorkspaceProps> = ({
               type="text"
               value={title}
               onChange={(e) => {
-                setTitle(e.target.value);
-                setDirty(true);
+                draft.edit('title', e.target.value);
               }}
               className="text-[18px] font-semibold bg-transparent focus:outline-none flex-1 min-w-0"
             />
@@ -120,6 +100,7 @@ export const TemplateWorkspace: React.FC<TemplateWorkspaceProps> = ({
             <button
               type="button"
               onClick={handleSave}
+              disabled={saving || conflicted || !dirty}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium ${
                 dirty
                   ? 'bg-[#0071e3] text-white'
@@ -138,8 +119,7 @@ export const TemplateWorkspace: React.FC<TemplateWorkspaceProps> = ({
             type="text"
             value={category}
             onChange={(e) => {
-              setCategory(e.target.value);
-              setDirty(true);
+              draft.edit('category', e.target.value);
             }}
             placeholder="所属分类"
             className="w-36 px-2.5 py-1 rounded-md border bg-transparent"
@@ -149,8 +129,7 @@ export const TemplateWorkspace: React.FC<TemplateWorkspaceProps> = ({
             type="text"
             value={complexity}
             onChange={(e) => {
-              setComplexity(e.target.value);
-              setDirty(true);
+              draft.edit('complexity', e.target.value);
             }}
             placeholder="时间/空间复杂度 (如 O(N log N))"
             className="w-48 px-2.5 py-1 rounded-md border font-mono bg-transparent"
@@ -159,8 +138,7 @@ export const TemplateWorkspace: React.FC<TemplateWorkspaceProps> = ({
           <select
             value={language}
             onChange={(e) => {
-              setLanguage(e.target.value as 'cpp' | 'python' | 'java');
-              setDirty(true);
+              draft.edit('language', e.target.value as 'cpp' | 'python' | 'java');
             }}
             className="px-2 py-1 rounded-md border bg-transparent"
             style={{ borderColor: 'var(--border-hairline)' }}
@@ -173,8 +151,7 @@ export const TemplateWorkspace: React.FC<TemplateWorkspaceProps> = ({
             type="text"
             value={summary}
             onChange={(e) => {
-              setSummary(e.target.value);
-              setDirty(true);
+              draft.edit('summary', e.target.value);
             }}
             placeholder="一句话使用要点与易错提示..."
             className="flex-1 min-w-[200px] px-2.5 py-1 rounded-md border bg-transparent"
@@ -212,8 +189,7 @@ export const TemplateWorkspace: React.FC<TemplateWorkspaceProps> = ({
                 theme={darkMode ? oneDark : 'light'}
                 extensions={[cmMarkdown()]}
                 onChange={(val) => {
-                  setContent(val);
-                  setDirty(true);
+                  draft.edit('content', val);
                 }}
                 basicSetup={{ lineNumbers: false }}
               />
@@ -286,8 +262,7 @@ export const TemplateWorkspace: React.FC<TemplateWorkspaceProps> = ({
               theme={darkMode ? oneDark : 'light'}
               extensions={langExt}
               onChange={(val) => {
-                setCode(val);
-                setDirty(true);
+                draft.edit('code', val);
               }}
             />
           </div>

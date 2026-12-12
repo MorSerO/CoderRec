@@ -79,6 +79,54 @@ if __name__ == "__main__":
     solve()
 `;
 
+async function verifySync(vault) {
+  // Use deterministic mtimes, including a future-dated file masking the others.
+  const problem = await vault.upsertProblem({ id: 'sync', title: 'Sync', editorial: 'base' });
+  const dir = path.join(vault.rootDir, problem.folderPath);
+  const stamp = new Date('2099-01-01T00:00:00Z');
+  await fs.utimes(path.join(dir, 'problem.md'), stamp, stamp);
+  const before = await vault.getProblem(problem.id);
+  assert.equal(before.updatedAt, stamp.toISOString());
+  assert.equal(before.fileRevision, (await vault.listProblems())[0].fileRevision);
+  await fs.writeFile(path.join(dir, 'editorial.md'), 'external edit');
+  const external = await vault.getProblem(problem.id);
+  assert.notEqual(external.fileRevision, before.fileRevision);
+  assert.equal(external.updatedAt, before.updatedAt);
+
+  const base = { id: problem.id, title: problem.title };
+  await assert.rejects(vault.upsertProblem({ ...base, editorial: 'local' }, before), /editorial/);
+  const saved = await vault.upsertProblem({ ...base, difficulty: 'hard' }, before);
+  assert.equal(saved.editorial, 'external edit');
+  assert.equal(saved.difficulty, 'hard');
+
+  const other = path.join(dir, 'solutions', 'extra.py');
+  await fs.writeFile(other, '# draft');
+  const added = await vault.getProblem(problem.id);
+  assert.notEqual(added.fileRevision, saved.fileRevision);
+  const solutions = [{ filename: 'extra.py', content: '# changed' }];
+  await assert.rejects(vault.upsertProblem({ ...base, solutions }, saved), /extra.py/);
+  await fs.unlink(other);
+  assert.equal((await vault.getProblem(problem.id)).fileRevision, saved.fileRevision);
+  await fs.utimes(path.join(dir, 'cases.json'), stamp, stamp);
+  assert.equal((await vault.getProblem(problem.id)).updatedAt, stamp.toISOString());
+
+  const tpl = await vault.upsertTemplate({ id: 'tpl', title: 'Template', content: 'notes' });
+  const sheet = await vault.upsertContest({ id: 'sheet', title: 'Sheet', reflection: 'notes' });
+  for (const doc of [tpl, sheet]) {
+    const file = path.join(vault.rootDir, doc.filePath);
+    await fs.appendFile(file, '\nexternal');
+    await fs.utimes(file, stamp, stamp);
+    const fresh = doc === tpl ? await vault.getTemplate(doc.id) : await vault.getContest(doc.id);
+    assert.equal(fresh.updatedAt, stamp.toISOString());
+    assert.notEqual(fresh.fileRevision, doc.fileRevision);
+  }
+  await assert.rejects(vault.upsertTemplate({ id: tpl.id, title: tpl.title, content: 'draft' }, tpl), /content/);
+  await assert.rejects(vault.upsertContest({ id: sheet.id, title: sheet.title, reflection: 'draft' }, sheet), /reflection/);
+  await vault.deleteProblem(problem.id);
+  await assert.rejects(vault.upsertProblem(base, saved), /原文件/);
+  console.log('    File revisions, external edits and guarded saves verified.');
+}
+
 async function main() {
   const coreMod = await import(
     pathToFileURL(path.join(REPO_ROOT, 'packages', 'core', 'dist', 'index.mjs')).href
@@ -98,13 +146,13 @@ async function main() {
   });
 
   const client = new Client(
-    { name: 'coderrec-verifier', version: '1.1.1' },
+    { name: 'coderrec-verifier', version: '1.1.2' },
     { capabilities: {} }
   );
 
   try {
     await client.connect(transport);
-    console.log('[2/6] Connected to @coderrec/mcp v1.1.1 over Stdio.');
+    console.log('[2/6] Connected to @coderrec/mcp v1.1.2 over Stdio.');
 
     const { tools } = await client.listTools();
     assert.equal(tools.length, 14, `Expected 14 MCP tools, got ${tools.length}`);
@@ -216,7 +264,8 @@ async function main() {
     assert.equal(JSON.parse(delRes.content[0].text).deleted, true);
     console.log('[5/6] Clean workbench preservation & problem deletion verified.');
 
-    console.log('[6/6] All v1.1.1 MCP & Skill rules tests PASSED!');
+    await verifySync(new coreMod.CoderRecVault(tmpVault));
+    console.log('[6/6] All v1.1.2 MCP & Skill rules tests PASSED!');
   } finally {
     await client.close().catch(() => {});
     await fs.rm(tmpVault, { recursive: true, force: true }).catch(() => {});

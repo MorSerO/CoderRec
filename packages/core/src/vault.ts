@@ -50,6 +50,42 @@ import {
   STARTER_TEMPLATES,
 } from './seeds.js';
 
+// Keep the full mtime precision and file names. A maximum date alone misses
+// removals and changes to older files when one timestamp is ahead of the clock.
+function fileRevision(files: [string, fsSync.Stats][]): string {
+  const stamps = files.map(([name, stat]) => [name, stat.mtimeMs, stat.size]);
+  return crypto.createHash('sha256').update(JSON.stringify(stamps)).digest('hex').slice(0, 24);
+}
+
+function effectiveUpdatedAt(updatedAt: unknown, mtimeMs: number): string {
+  return new Date(Math.max(Date.parse(String(updatedAt ?? '')) || 0, mtimeMs)).toISOString();
+}
+
+// Desktop saves carry only edited fields and the snapshot they were edited against.
+// Compare actual values, even when two writes share the same filesystem timestamp.
+function checkField(key: string, before: unknown, current: unknown, next: unknown) {
+  if (JSON.stringify(current) !== JSON.stringify(before) &&
+      JSON.stringify(current) !== JSON.stringify(next)) {
+    throw new Error(`「${key}」已被外部修改，请同步后处理冲突。`);
+  }
+}
+
+function guardUpdate<T extends { id: string; title: string }, P extends { title: string }>(
+  input: P, existing: T | null, expected?: T
+): P {
+  if (!expected) return input;
+  if (!existing || existing.id !== expected.id) {
+    throw new Error('原文件已移除或无法读取，已停止保存。');
+  }
+  // The upsert API also requires a title when only another field was edited.
+  const patch = { ...input, title: input.title === expected.title ? existing.title : input.title };
+  for (const [key, value] of Object.entries(patch)) {
+    if (key === 'solutions' || value === undefined) continue;
+    checkField(key, expected[key as keyof T], existing[key as keyof T], value);
+  }
+  return patch;
+}
+
 const USER_SETTINGS_DIR = path.join(os.homedir(), '.coderrec');
 const USER_SETTINGS_FILE = path.join(USER_SETTINGS_DIR, 'settings.json');
 
@@ -258,16 +294,26 @@ export class CoderRecVault {
   } | null> {
     const problemMdPath = path.join(folderAbsPath, 'problem.md');
     try {
-      const rawProblem = await fs.readFile(problemMdPath, 'utf8');
+      const solDir = path.join(folderAbsPath, 'solutions');
+      const [rawProblem, editorial, entries] = await Promise.all([
+        fs.readFile(problemMdPath, 'utf8'),
+        fs.readFile(path.join(folderAbsPath, 'editorial.md'), 'utf8').catch(() => ''),
+        fs.readdir(solDir, { withFileTypes: true }).catch(() => []),
+      ]);
+      const names = [
+        'problem.md', 'editorial.md', 'cases.json',
+        ...entries.filter((e) => e.isFile()).map((e) => `solutions/${e.name}`).sort(),
+      ];
+      const stats = await Promise.all(names.map((name) =>
+        fs.stat(path.join(folderAbsPath, name)).catch(() => null)
+      ));
+      const files: [string, fsSync.Stats][] = [];
+      stats.forEach((stat, i) => {
+        if (stat) files.push([names[i], stat]);
+      });
+      const maxMtimeMs = Math.max(0, ...files.map(([, stat]) => stat.mtimeMs));
       const parsed = matter(rawProblem);
       const data = parsed.data || {};
-      const editorialPath = path.join(folderAbsPath, 'editorial.md');
-      let editorial = '';
-      try {
-        editorial = await fs.readFile(editorialPath, 'utf8');
-      } catch {
-        editorial = '';
-      }
 
       const relFromProblems = toPosixRelative(this.problemsDir, path.dirname(folderAbsPath));
       const inferredCategory = relFromProblems && relFromProblems !== '.' ? relFromProblems : '未分类';
@@ -304,7 +350,8 @@ export class CoderRecVault {
         nextReviewAt: data.nextReviewAt ? String(data.nextReviewAt) : undefined,
         solvedAt: data.solvedAt ? String(data.solvedAt) : undefined,
         createdAt: data.createdAt ? String(data.createdAt) : nowIso,
-        updatedAt: data.updatedAt ? String(data.updatedAt) : nowIso,
+        updatedAt: effectiveUpdatedAt(data.updatedAt, maxMtimeMs),
+        fileRevision: fileRevision(files),
         folderPath: toPosixRelative(this.rootDir, folderAbsPath),
       };
 
@@ -461,16 +508,30 @@ export class CoderRecVault {
     };
   }
 
-  public async upsertProblem(input: UpsertProblemInput): Promise<ProblemDetail> {
+  public async upsertProblem(input: UpsertProblemInput, expected?: ProblemDetail): Promise<ProblemDetail> {
     const id = (input.id && input.id.trim()) || buildProblemId(input.oj, input.problemCode, input.title);
     const existingFolder = await this.findProblemFolderById(id);
     const existing = existingFolder ? await this.getProblem(id) : null;
+    input = guardUpdate(input, existing, expected);
+    if (expected && existing) {
+      for (const { filename, content } of input.solutions ?? []) {
+        const before = expected.solutions.find((s) => s.filename === filename);
+        const current = existing.solutions.find((s) => s.filename === filename);
+        checkField(filename, before?.content, current?.content, content);
+      }
+    }
 
     const nowIso = new Date().toISOString();
     const category = normalizeCategoryPath(input.category ?? existing?.category ?? '未分类');
     const title = (input.title || existing?.title || id).trim();
     const folderSlug = sanitizeFilenameSegment(`${id}-${title}`).slice(0, 80);
-    const targetFolder = path.join(this.problemsDir, ...category.split('/'), folderSlug);
+    // Editing a sibling file must not rewrite or relocate an externally
+    // maintained problem.md (which may also have custom frontmatter).
+    const onlySiblings = expected && existing && input.title === existing.title &&
+      Object.keys(input).every((key) => ['id', 'title', 'testCases', 'editorial', 'solutions'].includes(key));
+    const targetFolder = onlySiblings && existingFolder
+      ? existingFolder
+      : path.join(this.problemsDir, ...category.split('/'), folderSlug);
 
     // If folder moved (category or title changed), relocate existing directory cleanly
     if (existingFolder && path.resolve(existingFolder) !== path.resolve(targetFolder)) {
@@ -518,7 +579,7 @@ export class CoderRecVault {
     let statementBody: string;
     if (input.statement !== undefined) {
       statementBody = input.statement;
-    } else if (existing?.statement) {
+    } else if (existing) {
       statementBody = existing.statement;
     } else if (input.url && /^https?:\/\//i.test(input.url.trim())) {
       const fetched = await fetchProblemStatementFromUrl(input.url.trim(), {
@@ -533,8 +594,10 @@ export class CoderRecVault {
       statementBody = `## 题目描述\n\n请在此处填写题面描述（支持 LaTeX 公式如 $O(N \\log N)$）。\n\n## 输入格式\n\n\n## 输出格式\n\n`;
     }
 
-    const problemMdContent = matter.stringify(`\n${statementBody.trim()}\n`, frontmatterObj);
-    await fs.writeFile(path.join(targetFolder, 'problem.md'), problemMdContent, 'utf8');
+    if (!onlySiblings) {
+      const problemMdContent = matter.stringify(`\n${statementBody.trim()}\n`, frontmatterObj);
+      await fs.writeFile(path.join(targetFolder, 'problem.md'), problemMdContent, 'utf8');
+    }
 
     const editorialPath = path.join(targetFolder, 'editorial.md');
     if (input.editorial !== undefined || !existing) {
@@ -879,7 +942,7 @@ export class CoderRecVault {
     return files;
   }
 
-  private parseTemplateMarkdown(absPath: string, raw: string): AlgorithmTemplate {
+  private parseTemplateMarkdown(absPath: string, raw: string, stat: fsSync.Stats): AlgorithmTemplate {
     const parsed = matter(raw);
     const data = parsed.data || {};
     const baseName = path.basename(absPath, '.md');
@@ -921,7 +984,8 @@ export class CoderRecVault {
       content: explanation,
       code,
       createdAt: data.createdAt ? String(data.createdAt) : nowIso,
-      updatedAt: data.updatedAt ? String(data.updatedAt) : nowIso,
+      updatedAt: effectiveUpdatedAt(data.updatedAt, stat.mtimeMs),
+      fileRevision: fileRevision([[baseName, stat]]),
       filePath: toPosixRelative(this.rootDir, absPath),
       outboundLinks: extractWikiLinks(explanation),
       backlinks: [],
@@ -933,8 +997,8 @@ export class CoderRecVault {
     const list: AlgorithmTemplate[] = [];
     for (const f of files) {
       try {
-        const raw = await fs.readFile(f, 'utf8');
-        list.push(this.parseTemplateMarkdown(f, raw));
+        const [raw, stat] = await Promise.all([fs.readFile(f, 'utf8'), fs.stat(f)]);
+        list.push(this.parseTemplateMarkdown(f, raw, stat));
       } catch {
         // ignore unreadable file
       }
@@ -973,19 +1037,15 @@ export class CoderRecVault {
     return found;
   }
 
-  public async upsertTemplate(input: UpsertTemplateInput): Promise<AlgorithmTemplate> {
+  public async upsertTemplate(input: UpsertTemplateInput, expected?: AlgorithmTemplate): Promise<AlgorithmTemplate> {
     const id = sanitizeFilenameSegment(input.id || input.title) || `template-${Date.now()}`;
     const existing = await this.getTemplate(id);
+    input = guardUpdate(input, existing, expected);
     const nowIso = new Date().toISOString();
 
     const category = normalizeCategoryPath(input.category ?? existing?.category ?? '通用模板');
     const language = input.language ?? existing?.language ?? 'cpp';
     const title = (input.title || existing?.title || id).trim();
-
-    if (existing) {
-      const oldAbs = path.join(this.rootDir, ...existing.filePath.split('/'));
-      await fs.rm(oldAbs, { force: true }).catch(() => {});
-    }
 
     const targetPath = path.join(this.templatesDir, ...category.split('/'), `${id}.md`);
     await fs.mkdir(path.dirname(targetPath), { recursive: true });
@@ -1007,6 +1067,9 @@ export class CoderRecVault {
     const fullBody = `\n${explanation}\n\n## 模板代码\n\n\`\`\`${language}\n${code}\n\`\`\`\n`;
 
     await fs.writeFile(targetPath, matter.stringify(fullBody, frontmatter), 'utf8');
+    if (existing && path.relative(path.join(this.rootDir, existing.filePath), targetPath) !== '') {
+      await fs.rm(path.join(this.rootDir, existing.filePath), { force: true });
+    }
     const saved = await this.getTemplate(id);
     if (!saved) throw new Error(`Failed to load saved template: ${id}`);
     return saved;
@@ -1054,7 +1117,7 @@ export class CoderRecVault {
       if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
       const full = path.join(this.contestsDir, entry.name);
       try {
-        const raw = await fs.readFile(full, 'utf8');
+        const [raw, stat] = await Promise.all([fs.readFile(full, 'utf8'), fs.stat(full)]);
         const parsed = matter(raw);
         const data = parsed.data || {};
         const base = path.basename(entry.name, '.md');
@@ -1074,7 +1137,8 @@ export class CoderRecVault {
           problems: Array.isArray(data.problems) ? (data.problems as ContestProblemItem[]) : [],
           reflection: parsed.content.trim(),
           createdAt: data.createdAt ? String(data.createdAt) : nowIso,
-          updatedAt: data.updatedAt ? String(data.updatedAt) : nowIso,
+          updatedAt: effectiveUpdatedAt(data.updatedAt, stat.mtimeMs),
+          fileRevision: fileRevision([[base, stat]]),
           filePath: toPosixRelative(this.rootDir, full),
         });
       } catch {
@@ -1092,15 +1156,11 @@ export class CoderRecVault {
     );
   }
 
-  public async upsertContest(input: UpsertContestInput): Promise<ContestSheet> {
+  public async upsertContest(input: UpsertContestInput, expected?: ContestSheet): Promise<ContestSheet> {
     const id = sanitizeFilenameSegment(input.id || input.title) || `contest-${Date.now()}`;
     const existing = await this.getContest(id);
+    input = guardUpdate(input, existing, expected);
     const nowIso = new Date().toISOString();
-
-    if (existing) {
-      const oldAbs = path.join(this.rootDir, ...existing.filePath.split('/'));
-      await fs.rm(oldAbs, { force: true }).catch(() => {});
-    }
 
     const problems = input.problems ?? existing?.problems ?? [];
     const reflection = (input.reflection ?? existing?.reflection ?? '## 赛后复盘总结\n\n').trim();
@@ -1118,6 +1178,9 @@ export class CoderRecVault {
     const targetPath = path.join(this.contestsDir, `${id}.md`);
     await fs.mkdir(this.contestsDir, { recursive: true });
     await fs.writeFile(targetPath, matter.stringify(`\n${reflection}\n`, frontmatter), 'utf8');
+    if (existing && path.relative(path.join(this.rootDir, existing.filePath), targetPath) !== '') {
+      await fs.rm(path.join(this.rootDir, existing.filePath), { force: true });
+    }
 
     const saved = await this.getContest(id);
     if (!saved) throw new Error(`Failed to reload contest: ${id}`);
@@ -1477,7 +1540,7 @@ export class CoderRecVault {
       title: existing.title,
       url: targetUrl,
       statement: fetched.statementMarkdown,
-    });
+    }, existing);
 
     return {
       problem: updated,

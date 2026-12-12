@@ -1,5 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
+  AlgorithmTemplate,
+  ContestSheet,
+  ProblemDetail,
   ProblemFilter,
   TestCase,
   UpsertContestInput,
@@ -26,7 +29,7 @@ const coderrecApi = {
   // Problems
   listProblems: (filter?: ProblemFilter) => ipcRenderer.invoke('problems:list', filter),
   getProblem: (problemId: string) => ipcRenderer.invoke('problems:get', problemId),
-  upsertProblem: (input: UpsertProblemInput) => ipcRenderer.invoke('problems:upsert', input),
+  upsertProblem: (input: UpsertProblemInput, expected?: ProblemDetail) => ipcRenderer.invoke('problems:upsert', input, expected),
   updateEditorial: (problemId: string, editorial: string, mode?: 'replace' | 'append') =>
     ipcRenderer.invoke('problems:updateEditorial', problemId, editorial, mode),
   saveSolution: (problemId: string, filename: string, content: string) =>
@@ -58,7 +61,7 @@ const coderrecApi = {
   listTemplates: (query?: string, category?: string) =>
     ipcRenderer.invoke('templates:list', query, category),
   getTemplate: (templateId: string) => ipcRenderer.invoke('templates:get', templateId),
-  upsertTemplate: (input: UpsertTemplateInput) => ipcRenderer.invoke('templates:upsert', input),
+  upsertTemplate: (input: UpsertTemplateInput, expected?: AlgorithmTemplate) => ipcRenderer.invoke('templates:upsert', input, expected),
   deleteTemplate: (templateId: string) => ipcRenderer.invoke('templates:delete', templateId),
   exportTemplateBook: (opts?: { templateIds?: string[]; title?: string; teamName?: string }) =>
     ipcRenderer.invoke('templates:exportBook', opts) as Promise<string>,
@@ -66,7 +69,7 @@ const coderrecApi = {
   // Contests
   listContests: () => ipcRenderer.invoke('contests:list'),
   getContest: (contestId: string) => ipcRenderer.invoke('contests:get', contestId),
-  upsertContest: (input: UpsertContestInput) => ipcRenderer.invoke('contests:upsert', input),
+  upsertContest: (input: UpsertContestInput, expected?: ContestSheet) => ipcRenderer.invoke('contests:upsert', input, expected),
   deleteContest: (contestId: string) => ipcRenderer.invoke('contests:delete', contestId),
 
   // Tags, Graph & Stats

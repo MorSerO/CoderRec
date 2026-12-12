@@ -61,7 +61,7 @@ function errorText(err: unknown) {
 
 const server = new McpServer({
   name: 'coderrec',
-  version: '1.1.1',
+  version: '1.1.2',
 });
 
 // ============================================================================
